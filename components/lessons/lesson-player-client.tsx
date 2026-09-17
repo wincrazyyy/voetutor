@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronLeft,
@@ -9,12 +9,18 @@ import {
   MessageSquare,
   CheckCircle2,
   FolderTree,
-  Download,
   Clock,
-  Paperclip,
   Lock,
   AlertTriangle,
 } from "lucide-react";
+import {
+  CurriculumItemRow,
+  CurriculumSearchInput,
+  CurriculumSearchResults,
+  CurriculumSectionLabel,
+  countSearchResults,
+  searchCurriculum,
+} from "@/components/classes/curriculum-item-row";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,7 +30,7 @@ import { ForumLessonQA } from "@/components/forum/forum-lesson-qa";
 import type { TopicWithChildren } from "@/lib/queries/curriculum";
 import type { ForumPostListItem, ForumReplyWithAuthor } from "@/lib/queries/forum";
 import type { Video } from "@/lib/types/database";
-import { formatBytes, formatShortDuration } from "@/lib/utils/format";
+import { formatShortDuration } from "@/lib/utils/format";
 
 type QAThread = ForumPostListItem & { replies: ForumReplyWithAuthor[] };
 
@@ -82,6 +88,11 @@ export function LessonPlayerClient({
   };
 
   const isPlayable = video.status === "ready" && Boolean(signedToken);
+
+  const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
+  const searchGroups = useMemo(() => searchCurriculum(curriculum, query), [curriculum, query]);
+  const searchCount = countSearchResults(searchGroups);
 
   return (
     <div className="flex-1 flex flex-col xl:flex-row xl:h-full xl:overflow-hidden bg-background">
@@ -197,123 +208,73 @@ export function LessonPlayerClient({
 
           <div className="flex-1 p-0 flex flex-col relative xl:overflow-y-auto">
             <TabsContent value="curriculum" className="m-0 border-none outline-none">
-              <div className="p-4 border-b bg-card z-20 backdrop-blur-md xl:sticky xl:top-0">
-                <h2 className="font-bold text-sm">{activeTopic?.title ?? "Course Content"}</h2>
+              <div className="border-b bg-card z-20 backdrop-blur-md xl:sticky xl:top-0">
+                <h2 className="px-4 pt-4 pb-2 text-sm font-bold break-words">{activeTopic?.title ?? "Course Content"}</h2>
+                <div className="px-4 pb-3">
+                  <CurriculumSearchInput value={query} onChange={setQuery} />
+                </div>
               </div>
-              <div className="flex flex-col">
-                {activeTopic && activeTopic.items.length > 0 && (
-                  <div className="p-4 bg-primary/5 border-b border-border/50 flex flex-col gap-2">
-                    <div className="text-xs sm:text-[10px] font-bold uppercase tracking-widest text-primary mb-1">Topic Materials</div>
-                    {activeTopic.items.map((item) => {
-                      if (item.kind === "video") {
-                        const isActive = item.id === lessonId;
-                        return (
-                          <Link
-                            key={item.placement_id}
-                            href={`/lesson/${item.id}?from=${classId}`}
-                            className={`flex items-center gap-3 p-3 bg-card border rounded-lg hover:border-primary/50 hover:shadow-sm transition-all group ${
-                              isActive ? "border-primary" : "border-primary/20"
-                            }`}
-                          >
-                            <div className="p-2 bg-primary/10 rounded-md text-primary group-hover:bg-primary/20 transition-colors">
-                              {item.is_completed || (isActive && completed) ? (
-                                <CheckCircle2 className="w-4 h-4" />
-                              ) : (
-                                <FileText className="w-4 h-4" />
-                              )}
-                            </div>
-                            <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-tight flex-1 min-w-0 truncate">
-                              {item.title}
-                            </span>
-                            <span className="text-xs text-muted-foreground shrink-0">{formatShortDuration(item.duration)}</span>
-                          </Link>
-                        );
-                      }
-                      return (
-                        <a
-                          key={item.placement_id}
-                          href={`/api/resources/${item.id}/download`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-between p-3 bg-card border border-primary/20 rounded-lg hover:border-primary/50 hover:shadow-sm transition-all group"
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <div className="shrink-0 p-2 bg-primary/10 rounded-md text-primary group-hover:bg-primary/20 transition-colors">
-                              <FileText className="w-4 h-4" />
-                            </div>
-                            <div className="flex min-w-0 flex-col">
-                              <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-tight break-words">
-                                {item.title}
-                              </span>
-                              <span className="text-xs text-muted-foreground mt-0.5">{formatBytes(item.size_bytes)} • PDF</span>
-                            </div>
-                          </div>
-                          <Download className="w-4 h-4 shrink-0 text-muted-foreground opacity-100 lg:opacity-0 lg:group-hover:opacity-100 group-hover:text-primary transition-all mr-2" />
-                        </a>
-                      );
-                    })}
-                  </div>
-                )}
 
-                {activeTopic?.subtopics.map((subtopic) => (
-                  <div key={subtopic.id} className="border-b border-border/50 last:border-0 pb-2">
-                    <div className="bg-muted/30 px-4 py-2 text-xs sm:text-[10px] font-bold text-muted-foreground uppercase tracking-widest break-words backdrop-blur-md z-10 border-b border-border/50 xl:sticky xl:top-[53px]">
-                      {subtopic.title}
-                    </div>
-
-                    <div className="flex flex-col">
-                      {subtopic.items.map((item) => {
-                        if (item.kind === "note") {
-                          return (
-                            <a
-                              key={item.placement_id}
-                              href={`/api/resources/${item.id}/download`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-3 p-3 px-5 hover:bg-muted/50 transition-colors group border-b border-border/50 last:border-0"
-                            >
-                              <Paperclip className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                              <span className="min-w-0 flex-1 text-sm font-medium text-muted-foreground group-hover:text-foreground transition-colors truncate">
-                                {item.title}
-                              </span>
-                              <span className="text-xs sm:text-[10px] text-muted-foreground ml-auto border border-border px-1.5 py-0.5 rounded bg-background shrink-0">
-                                {formatBytes(item.size_bytes)}
-                              </span>
-                            </a>
-                          );
-                        }
-                        const isActive = item.id === lessonId;
-                        const isVideoCompleted = item.is_completed || (isActive && completed);
+              {searching ? (
+                <div className="flex flex-col">
+                  <p className="border-b border-border/50 px-4 py-2 text-xs font-medium text-muted-foreground" aria-live="polite">
+                    {searchCount === 0
+                      ? "No lessons or notes match your search."
+                      : `${searchCount} ${searchCount === 1 ? "result" : "results"} across the class`}
+                  </p>
+                  <CurriculumSearchResults
+                    groups={searchGroups}
+                    classId={classId}
+                    playlist
+                    activeLessonId={lessonId}
+                    activeCompleted={completed}
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col">
+                  {activeTopic && activeTopic.items.length > 0 && (
+                    <div>
+                      <CurriculumSectionLabel tone="primary">Topic materials</CurriculumSectionLabel>
+                      {activeTopic.items.map((item) => {
+                        const isActive = item.kind === "video" && item.id === lessonId;
                         return (
-                          <Link
+                          <CurriculumItemRow
                             key={item.placement_id}
-                            href={`/lesson/${item.id}?from=${classId}`}
-                            className={`flex flex-col gap-1.5 px-4 py-3 hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0 ${
-                              isActive ? "bg-primary/5 border-l-4 border-l-primary" : "border-l-4 border-l-transparent"
-                            }`}
-                          >
-                            <div className="flex items-start gap-3">
-                              {isVideoCompleted ? (
-                                <CheckCircle2 className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                              ) : (
-                                <div
-                                  className={`w-4 h-4 rounded-full border-2 mt-0.5 shrink-0 ${isActive ? "border-primary" : "border-muted-foreground/30"}`}
-                                />
-                              )}
-                              <span
-                                className={`min-w-0 flex-1 break-words text-sm font-semibold leading-tight ${isActive ? "text-foreground" : "text-muted-foreground"}`}
-                              >
-                                {item.title}
-                              </span>
-                            </div>
-                            <span className="text-xs text-muted-foreground font-medium ml-7">{formatShortDuration(item.duration)}</span>
-                          </Link>
+                            item={item}
+                            classId={classId}
+                            playlist
+                            active={isActive}
+                            completed={isActive ? completed : undefined}
+                          />
                         );
                       })}
                     </div>
-                  </div>
-                ))}
-              </div>
+                  )}
+
+                  {activeTopic?.subtopics.map((subtopic) => (
+                    <div key={subtopic.id}>
+                      <CurriculumSectionLabel>{subtopic.title}</CurriculumSectionLabel>
+                      {subtopic.items.length > 0 ? (
+                        subtopic.items.map((item) => {
+                          const isActive = item.kind === "video" && item.id === lessonId;
+                          return (
+                            <CurriculumItemRow
+                              key={item.placement_id}
+                              item={item}
+                              classId={classId}
+                              playlist
+                              active={isActive}
+                              completed={isActive ? completed : undefined}
+                            />
+                          );
+                        })
+                      ) : (
+                        <div className="border-b border-border/50 px-4 py-3 text-xs italic text-muted-foreground">No content yet.</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="overview" className="m-0 p-6 space-y-4 outline-none">
