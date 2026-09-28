@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { selectAllPages } from "@/lib/supabase/paginate";
 import { classNodeIds, placementsUnderClassFilter } from "@/lib/curriculum/placements";
 import { getDisplayName } from "@/lib/utils/format";
 import type { Class, ProfilePublic } from "@/lib/types/database";
@@ -149,6 +150,40 @@ export async function getClassRoster(classId: string): Promise<RosterStudent[]> 
     ),
   );
   return rows;
+}
+
+export interface DirectoryStudent {
+  student_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  school: string | null;
+  school_year: string | null;
+  /** Already enrolled in the class the picker is adding to. */
+  in_this_class: boolean;
+  /** Titles of the class owner's OTHER classes this student is in — the same-name disambiguator. */
+  other_classes: string[];
+}
+
+/**
+ * The "Find a student" picker's directory: every student currently enrolled in any class taught by this
+ * class's educator (get_educator_student_directory — class educator or admin only; nothing the educator
+ * can't already see per student). Deliberately not a platform-wide search. Paged past the 1000-row cap;
+ * degrades to an empty list on error so the email / invite routes still work.
+ */
+export async function getEducatorStudentDirectory(classId: string): Promise<DirectoryStudent[]> {
+  const supabase = await createClient();
+  try {
+    return await selectAllPages<DirectoryStudent>((from, to) =>
+      supabase
+        .rpc("get_educator_student_directory", { p_class_id: classId })
+        .order("student_id", { ascending: true })
+        .range(from, to),
+    );
+  } catch {
+    return [];
+  }
 }
 
 export interface EducatorClassOption {

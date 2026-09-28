@@ -78,6 +78,41 @@ export async function moveStudentAction(
 }
 
 /**
+ * Add a student picked in the "Find a student" directory via the educator_enroll_student_by_id RPC. The
+ * RPC re-checks that the student is one of the class owner's current students (unless the caller is an
+ * admin), so a forged id can never enroll a stranger. Same result shape as the email route.
+ */
+export async function addStudentByIdAction(
+  classId: string,
+  studentId: string,
+  passId?: string,
+): Promise<AddByEmailState> {
+  const gate = await requireEducatorOrAdmin();
+  if ("error" in gate) return { error: gate.error };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("educator_enroll_student_by_id", {
+    p_class_id: classId,
+    p_student_id: studentId,
+    p_pass_id: passId || null,
+  });
+  if (error) return { error: error.message };
+
+  const row = ((data ?? []) as Array<{ status: string; student_name: string | null }>)[0];
+  if (!row) return { error: "Could not add the student." };
+
+  if (row.status === "enrolled") {
+    revalidatePath(`/class/${classId}`);
+    revalidatePath(`/class/${classId}/students`);
+    revalidatePath("/", "layout");
+  }
+  return {
+    status: row.status as AddByEmailState["status"],
+    studentName: row.student_name ?? undefined,
+  };
+}
+
+/**
  * Add a student to a class by email via the educator_enroll_student_by_email RPC (the one roster step
  * RLS cannot do — email -> user id). Maps the RPC status to a friendly result for inline surfacing.
  */

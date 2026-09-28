@@ -90,16 +90,20 @@ export function CurriculumSearchInput({
   onChange,
   placeholder = "Search lessons and notes…",
   label = "Search lessons and notes",
+  id,
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
   label?: string;
+  /** Lets an external <Label htmlFor> point at the input. */
+  id?: string;
 }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
+        id={id}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}

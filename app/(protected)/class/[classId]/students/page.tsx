@@ -3,7 +3,12 @@ import Link from "next/link";
 import { ArrowLeft, Users } from "lucide-react";
 
 import { getCurrentProfile } from "@/lib/queries/profile";
-import { getClassById, getClassRoster, getEducatorClassOptions } from "@/lib/queries/classes";
+import {
+  getClassById,
+  getClassRoster,
+  getEducatorClassOptions,
+  getEducatorStudentDirectory,
+} from "@/lib/queries/classes";
 import { getClassInvites } from "@/lib/queries/class-invites";
 import { getClassPasses, getRosterAccessMap } from "@/lib/queries/class-access";
 import { getCurriculumForClass } from "@/lib/queries/curriculum";
@@ -31,13 +36,14 @@ export default async function ClassStudentsPage({
   if (!cls) notFound();
   if (profile.role === "educator" && cls.educator_id !== profile.id) redirect("/dashboard");
 
-  const [roster, educatorClasses, invites, passes, accessMap, curriculum] = await Promise.all([
+  const [roster, educatorClasses, invites, passes, accessMap, curriculum, directory] = await Promise.all([
     getClassRoster(classId),
     getEducatorClassOptions(cls.educator_id ?? profile.id),
     getClassInvites(classId),
     getClassPasses(classId),
     getRosterAccessMap(classId),
     getCurriculumForClass(classId, profile.id),
+    getEducatorStudentDirectory(classId),
   ]);
 
   const pendingInviteCount = invites.filter((invite) => invite.status === "pending").length;
@@ -96,7 +102,7 @@ export default async function ClassStudentsPage({
         passCount={passes.length}
         roster={
           <>
-            <AddStudentCard classId={cls.id} passes={passOptions} />
+            <AddStudentCard classId={cls.id} passes={passOptions} directory={directory} />
             <ClassRoster
               classId={cls.id}
               roster={roster}

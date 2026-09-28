@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -11,6 +11,8 @@ import {
   Copy,
   Info,
   KeyRound,
+  Link2,
+  Mail,
   UserPlus,
 } from "lucide-react";
 
@@ -26,8 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { CurriculumSearchInput } from "@/components/classes/curriculum-item-row";
+import { useStudentsTabSwitch } from "@/components/classes/class-students-tabs";
 import { cn } from "@/lib/utils";
-import { addStudentByEmailAction } from "@/app/actions/class-roster";
+import { getDisplayName } from "@/lib/utils/format";
+import type { DirectoryStudent } from "@/lib/queries/classes";
+import { addStudentByEmailAction, addStudentByIdAction } from "@/app/actions/class-roster";
 import { createStudentAccountAction } from "@/app/actions/student-accounts";
 
 type Tone = "success" | "info" | "error";
@@ -46,9 +53,51 @@ function ToneIcon({ tone }: { tone: Tone }) {
 
 type Mode = "existing" | "new";
 
+/** Most results shown at once — typing more of the name narrows it. */
+const MAX_RESULTS = 25;
+
+interface RankedStudent extends DirectoryStudent {
+  name: string;
+  rank: number;
+}
+
+/**
+ * Name matching for the picker: every typed word must appear in the student's name (so "adr liu" finds
+ * "Adrian Liu"). Rank: exact name, then name starts with the query, then any word starts with it, then
+ * contains — so the likeliest student is on top and same-name students sit together.
+ */
+function rankStudents(directory: DirectoryStudent[], query: string): RankedStudent[] {
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!q) return [];
+  const tokens = q.split(" ");
+  const out: RankedStudent[] = [];
+  for (const student of directory) {
+    const name = getDisplayName(student.first_name, student.last_name, student.display_name);
+    const haystack = [name, student.first_name, student.last_name, student.display_name]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (!tokens.every((t) => haystack.includes(t))) continue;
+    const lower = name.toLowerCase();
+    const rank = lower === q
+      ? 0
+      : lower.startsWith(q)
+        ? 1
+        : lower.split(" ").some((w) => w.startsWith(tokens[0]))
+          ? 2
+          : 3;
+    out.push({ ...student, name, rank });
+  }
+  out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name) || Number(a.in_this_class) - Number(b.in_this_class));
+  return out;
+}
+
 /**
  * The "Add a student" card on the class students page. Two modes behind a segmented control:
- * "Existing account" enrolls a student who already has a VOETutor account by email;
+ * "Find a student" searches the class owner's current students by name (instant, client-side over the
+ * get_educator_student_directory list — same-name students are told apart by school, year and the other
+ * classes they're in) and adds one with a click; typing an "@" switches the same box to an exact-email
+ * add for someone new to the educator's classes. It is deliberately NOT a platform-wide search.
  * "New account" provisions a fresh student account via createStudentAccountAction and shows a durable
  * one-click setup link to hand to the student — opening it signs them in and lets them set their own
  * password (no password to type). The link lives only in this component's state until "Done".
@@ -56,11 +105,15 @@ type Mode = "existing" | "new";
 export function AddStudentCard({
   classId,
   passes = [],
+  directory = [],
 }: {
   classId: string;
   /** The class's Access Passes; when present, both modes gain an optional Access select. */
   passes?: Array<{ id: string; name: string }>;
+  /** The class owner's current students (the "Find a student" search space). */
+  directory?: DirectoryStudent[];
 }) {
+  const goToTab = useStudentsTabSwitch();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   /* Which specific action is in flight ("add" | "create"), so only the clicked button shows a
@@ -70,7 +123,7 @@ export function AddStudentCard({
   /* "" = full course; otherwise the selected pass id (scoped enrollment). */
   const [accessPassId, setAccessPassId] = useState("");
 
-  const [email, setEmail] = useState("");
+  const [query, setQuery] = useState("");
   const [addResult, setAddResult] = useState<{ tone: Tone; text: string } | null>(null);
 
   const [firstName, setFirstName] = useState("");
@@ -94,7 +147,14 @@ export function AddStudentCard({
     });
   };
 
-  const trimmedEmail = email.trim();
+  const trimmedQuery = query.trim();
+  const isEmailQuery = trimmedQuery.includes("@");
+  const ranked = useMemo(
+    () => (isEmailQuery ? [] : rankStudents(directory, trimmedQuery)),
+    [directory, isEmailQuery, trimmedQuery],
+  );
+  const shown = ranked.slice(0, MAX_RESULTS);
+  const hasSameNames = new Set(shown.map((s) => s.name.toLowerCase())).size < shown.length;
   const canCreate = !!firstName.trim() && !!lastName.trim() && !!newEmail.trim();
 
   /** Shared "Access" select — rendered in both modes, and only when the class has passes. */
@@ -122,20 +182,45 @@ export function AddStudentCard({
       </div>
     ) : null;
 
+  const submitPick = (student: RankedStudent) => {
+    if (isPending) return;
+    setBusy(`pick:${student.student_id}`);
+    startTransition(async () => {
+      try {
+        setAddResult(null);
+        const res = await addStudentByIdAction(classId, student.student_id, accessPassId || undefined);
+        if (res.error) {
+          setAddResult({ tone: "error", text: res.error });
+          return;
+        }
+        if (res.status === "enrolled") {
+          setAddResult({ tone: "success", text: `Added ${res.studentName ?? student.name}.` });
+          router.refresh();
+        } else if (res.status === "already_enrolled") {
+          setAddResult({ tone: "info", text: `${res.studentName ?? student.name} is already in this class.` });
+        } else {
+          setAddResult({ tone: "error", text: "That student can't be added from here any more — refresh and try again." });
+        }
+      } finally {
+        setBusy(null);
+      }
+    });
+  };
+
   const submitAdd = () => {
-    if (!trimmedEmail || isPending) return;
+    if (!isEmailQuery || isPending) return;
     setBusy("add");
     startTransition(async () => {
       try {
         setAddResult(null);
-        const res = await addStudentByEmailAction(classId, trimmedEmail, accessPassId || undefined);
+        const res = await addStudentByEmailAction(classId, trimmedQuery, accessPassId || undefined);
         if (res.error) {
           setAddResult({ tone: "error", text: res.error });
           return;
         }
         if (res.status === "enrolled") {
           setAddResult({ tone: "success", text: `Added ${res.studentName ?? "student"}.` });
-          setEmail("");
+          setQuery("");
           setAccessPassId("");
           router.refresh();
         } else if (res.status === "already_enrolled") {
@@ -186,7 +271,7 @@ export function AddStudentCard({
 
   const switchToExisting = () => {
     setMode("existing");
-    setEmail(newEmail.trim());
+    setQuery(newEmail.trim());
     setAddResult(null);
     setCreateError(null);
     setEmailExists(false);
@@ -219,13 +304,13 @@ export function AddStudentCard({
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "existing"
-              ? "The student must already have a VOETutor account. They are enrolled immediately — no invite link needed."
+              ? "Search your students by name and add them straight away. Someone new to your classes? Type their exact email, or send them an invite link."
               : "Create a VOETutor account for a student who doesn't have one. You'll get a link to send them — one click signs them in and lets them set their own password."}
           </p>
         </div>
         <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="w-full min-w-0 sm:w-auto sm:shrink-0">
           <TabsList>
-            <TabsTrigger value="existing">Existing account</TabsTrigger>
+            <TabsTrigger value="existing">Find a student</TabsTrigger>
             <TabsTrigger value="new">New account</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -237,37 +322,35 @@ export function AddStudentCard({
             className="flex flex-col gap-2 sm:flex-row sm:items-end"
             onSubmit={(e) => {
               e.preventDefault();
-              submitAdd();
+              if (isEmailQuery) submitAdd();
             }}
           >
-            <div className="grid flex-1 gap-1.5">
-              <Label htmlFor="roster-email">Student email</Label>
-              <Input
-                id="roster-email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                value={email}
-                maxLength={255}
-                disabled={isPending}
-                placeholder="student@example.com"
-                onChange={(e) => {
-                  setEmail(e.target.value);
+            <div className="grid min-w-0 flex-1 gap-1.5">
+              <Label htmlFor="roster-find">Student</Label>
+              <CurriculumSearchInput
+                id="roster-find"
+                value={query}
+                onChange={(next) => {
+                  setQuery(next);
                   setAddResult(null);
                 }}
+                placeholder="Search your students by name, or enter an email…"
+                label="Search your students by name, or enter an email"
               />
             </div>
             {accessSelect("existing")}
-            <Button
-              type="submit"
-              loading={busy === "add"}
-              disabled={isPending || !trimmedEmail}
-              loadingText="Adding student…"
-              className="gap-2"
-            >
-              <UserPlus className="h-4 w-4" />
-              Add student
-            </Button>
+            {isEmailQuery ? (
+              <Button
+                type="submit"
+                loading={busy === "add"}
+                disabled={isPending}
+                loadingText="Adding student…"
+                className="gap-2"
+              >
+                <Mail className="h-4 w-4" />
+                Add by email
+              </Button>
+            ) : null}
           </form>
 
           {addResult ? (
@@ -276,11 +359,106 @@ export function AddStudentCard({
                 "flex items-start gap-2 rounded-md border border-transparent px-3 py-2 text-sm",
                 TONE_CLASS[addResult.tone],
               )}
+              role="status"
             >
               <ToneIcon tone={addResult.tone} />
               <span>{addResult.text}</span>
             </div>
           ) : null}
+
+          {isEmailQuery ? (
+            <p className="text-xs text-muted-foreground">
+              Adds the student whose VOETutor account uses exactly this email — for someone who isn&apos;t in
+              any of your classes yet.
+            </p>
+          ) : !trimmedQuery ? (
+            <p className="text-xs text-muted-foreground">
+              {directory.length === 0
+                ? "You don't have any students in your classes yet — type a student's exact email, create a new account, or send an invite link."
+                : `Type a name to search your ${directory.length} ${directory.length === 1 ? "student" : "students"} across your classes.`}
+            </p>
+          ) : shown.length === 0 ? (
+            <div className="flex flex-col gap-3 rounded-md border border-dashed border-border px-4 py-4 text-sm">
+              <p className="text-muted-foreground">
+                None of your students match &ldquo;{trimmedQuery}&rdquo;. If they&apos;re new to your classes,
+                type their exact email above or send them an invite link.
+              </p>
+              {goToTab ? (
+                <div>
+                  <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => goToTab("invites")}>
+                    <Link2 className="h-4 w-4" />
+                    Send an invite link
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="sr-only" aria-live="polite">
+                {`${ranked.length} ${ranked.length === 1 ? "student matches" : "students match"}`}
+              </p>
+              {hasSameNames ? (
+                <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  More than one student has this name — check their school and classes before adding.
+                </p>
+              ) : null}
+              <ul className="divide-y divide-border/60 overflow-hidden rounded-md border border-border">
+                {shown.map((student) => {
+                  const detail = [student.school, student.school_year].filter(Boolean).join(" · ");
+                  return (
+                    <li key={student.student_id} className="flex items-center gap-3 px-3 py-2.5">
+                      <UserAvatar
+                        avatarUrl={student.avatar_url}
+                        firstName={student.first_name}
+                        lastName={student.last_name}
+                        displayName={student.display_name}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold break-words text-foreground">{student.name}</p>
+                        <p className="text-xs text-muted-foreground break-words">
+                          {detail || "No school details"}
+                        </p>
+                        {student.other_classes.length > 0 ? (
+                          <p className="mt-0.5 text-xs text-muted-foreground break-words">
+                            In: {student.other_classes.join(", ")}
+                          </p>
+                        ) : null}
+                      </div>
+                      {student.in_this_class ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                          <Check className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Already in this class</span>
+                          <span className="sm:hidden">Added</span>
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0 gap-1.5"
+                          loading={busy === `pick:${student.student_id}`}
+                          loadingText="Adding…"
+                          disabled={isPending}
+                          onClick={() => submitPick(student)}
+                          aria-label={`Add ${student.name} to this class`}
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {ranked.length > shown.length ? (
+                <p className="text-xs text-muted-foreground">
+                  Showing {shown.length} of {ranked.length} — keep typing the name to narrow it down.
+                </p>
+              ) : null}
+            </div>
+          )}
         </>
       ) : setup ? (
         <div className="flex flex-col gap-3 rounded-md border border-primary/30 bg-primary/5 p-4">
@@ -490,7 +668,7 @@ export function AddStudentCard({
                       className="font-semibold underline underline-offset-2 outline-none hover:text-foreground"
                       onClick={switchToExisting}
                     >
-                      Switch to Existing account
+                      Add them with Find a student
                     </button>
                   </>
                 ) : null}
