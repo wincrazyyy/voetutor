@@ -102,7 +102,12 @@ export default async function ClassStudentsPage({
         passCount={passes.length}
         roster={
           <>
-            <AddStudentCard classId={cls.id} passes={passOptions} directory={directory} />
+            <AddStudentCard
+              classId={cls.id}
+              passes={passOptions}
+              directory={directory}
+              viewerIsAdmin={profile.role === "admin"}
+            />
             <ClassRoster
               classId={cls.id}
               roster={roster}

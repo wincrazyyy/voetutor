@@ -173,6 +173,9 @@ export default function PrivacyPolicy() {
                 Let the educators of your classes support you — including contacting you on WhatsApp about their
                 lessons, if you have given a WhatsApp number.
               </li>
+              <li>
+                Let educators find you by name and invite you to their classes (you choose whether to join).
+              </li>
               <li>Operate the marketplace, forums, announcements, and moderation tools.</li>
               <li>Communicate with you about your account, including email verification and password resets.</li>
               <li>Detect, prevent, and respond to fraud, abuse, and security issues.</li>
@@ -198,6 +201,10 @@ export default function PrivacyPolicy() {
                 {
                   what: "Other students in your classes",
                   why: "Your name and profile photo — and only next to the forum posts and replies you write that they can see. They cannot see a class list, how many students are enrolled, or any of your other details (email address, WhatsApp number, school, progress).",
+                },
+                {
+                  what: "Approved educators on VOETutor",
+                  why: "They can search for you by name to invite you to one of their classes. The search shows them only your name, profile photo, and a partly hidden email address (for example al•••@g•••.com) so they can pick the right person. Joining is always your choice: the invitation appears on your dashboard, where you can accept or decline, and they see nothing else about you unless you join.",
                 },
                 {
                   what: "Other signed-in VOETutor users",

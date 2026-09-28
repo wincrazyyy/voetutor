@@ -77,6 +77,41 @@ export async function moveStudentAction(
   return {};
 }
 
+export interface PlatformStudent {
+  student_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  /** Masked email (al•••@g•••.com) — the same-name disambiguator; never the real address. */
+  email_hint: string | null;
+  /** "pending" = this class already invited them; "declined" = they declined in the last 30 days. */
+  invite_status: "pending" | "declined" | null;
+}
+
+/**
+ * The "Other students" half of Find a student: VOETutor students NOT in any of this class owner's
+ * classes, by name (search_platform_students — class educator or admin; under 3 characters returns
+ * nothing, at most 10 rows, name + photo + masked email only).
+ */
+export async function searchPlatformStudentsAction(
+  classId: string,
+  query: string,
+): Promise<{ error?: string; students?: PlatformStudent[] }> {
+  const gate = await requireEducatorOrAdmin();
+  if ("error" in gate) return { error: gate.error };
+  const trimmed = query.trim().slice(0, 100);
+  if (trimmed.length < 3) return { students: [] };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("search_platform_students", {
+    p_class_id: classId,
+    p_query: trimmed,
+  });
+  if (error) return { error: error.message };
+  return { students: (data ?? []) as PlatformStudent[] };
+}
+
 /**
  * Add a student picked in the "Find a student" directory via the educator_enroll_student_by_id RPC. The
  * RPC re-checks that the student is one of the class owner's current students (unless the caller is an

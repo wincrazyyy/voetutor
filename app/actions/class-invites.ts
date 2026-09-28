@@ -144,6 +144,55 @@ export async function deleteClassInviteAction(
   return {};
 }
 
+export interface InviteStudentState {
+  error?: string;
+  status?: "invited" | "already_invited" | "already_enrolled" | "declined_recently" | "not_found";
+}
+
+/**
+ * Invite a student who is NOT in any of the educator's classes (picked in Find a student → Other
+ * students) via invite_student_to_class. Nothing is enrolled: the student sees the invitation on their
+ * dashboard and chooses Join or Decline. The RPC authorizes the caller (class educator or admin) and
+ * applies the anti-spam rules (one open invitation; no re-invite for 30 days after a decline).
+ */
+export async function inviteStudentAction(
+  classId: string,
+  studentId: string,
+  passId?: string,
+): Promise<InviteStudentState> {
+  const profile = await getCurrentProfile();
+  if (!profile) return { error: "Sign in required." };
+  if (profile.role !== "admin" && !(profile.role === "educator" && profile.is_approved)) {
+    return { error: "Only approved educators can invite students." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("invite_student_to_class", {
+    p_class_id: classId,
+    p_student_id: studentId,
+    p_pass_id: passId || null,
+  });
+  if (error) return { error: error.message };
+  const row = ((data ?? []) as Array<{ status: string }>)[0];
+  if (!row) return { error: "Could not send the invitation." };
+
+  if (row.status === "invited") revalidatePath(`/class/${classId}/students`);
+  return { status: row.status as InviteStudentState["status"] };
+}
+
+/** The invited student declines an invitation from their dashboard (decline_class_invitation, self-scoped). */
+export async function declineInvitationAction(inviteId: string): Promise<ClassInviteActionState> {
+  const profile = await getCurrentProfile();
+  if (!profile) return { error: "Sign in required." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("decline_class_invitation", { p_invite_id: inviteId });
+  if (error) return { error: error.message };
+
+  revalidatePath("/dashboard");
+  return {};
+}
+
 export async function redeemInviteAction(token: string): Promise<ClassInviteActionState> {
   const profile = await getCurrentProfile();
   if (!profile) return { error: "Sign in required." };

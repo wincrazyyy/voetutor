@@ -303,6 +303,8 @@ CREATE TABLE class_invites (
     revoked_at TIMESTAMPTZ,
     redeemed_by UUID REFERENCES profiles(id) ON DELETE SET NULL ON UPDATE CASCADE,
     redeemed_at TIMESTAMPTZ,
+    invited_user_id UUID REFERENCES profiles(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    declined_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
@@ -317,6 +319,11 @@ CREATE INDEX idx_class_invites_class_id ON class_invites(class_id);
 CREATE INDEX idx_class_invites_pass_id ON class_invites(pass_id);
 CREATE INDEX idx_class_invites_created_by ON class_invites(created_by);
 CREATE INDEX idx_class_invites_redeemed_by ON class_invites(redeemed_by);
+CREATE INDEX idx_class_invites_invited_user_id ON class_invites(invited_user_id) WHERE invited_user_id IS NOT NULL;
+CREATE UNIQUE INDEX uniq_class_invites_open_targeted ON class_invites(class_id, invited_user_id)
+    WHERE invited_user_id IS NOT NULL AND revoked_at IS NULL AND redeemed_at IS NULL AND declined_at IS NULL;
+COMMENT ON COLUMN class_invites.invited_user_id IS 'Set = an account-targeted invitation, created from the "Find a student" picker for a student NOT yet in any of the educator''s classes (invite_student_to_class). Only that account can redeem it (redeem_class_invite), and it surfaces on their dashboard (get_my_class_invitations) with Join / Decline. The educator sees the invitee''s name and photo (internal.can_view_profile) but nothing else until they join. NULL = an ordinary share-the-link invite. ON DELETE CASCADE: deleting the invited account removes the invitation.';
+COMMENT ON COLUMN class_invites.declined_at IS 'Stamped when the invited student declines (decline_class_invitation). A declined invite can never be redeemed, and the same class cannot re-invite that student for 30 days (invite_student_to_class) — the anti-spam rule.';
 
 CREATE TRIGGER set_class_invites_updated_at
     BEFORE UPDATE ON class_invites

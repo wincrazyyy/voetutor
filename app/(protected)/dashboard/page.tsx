@@ -13,6 +13,8 @@ import { MarkAnnouncementsRead } from "@/components/announcements/mark-announcem
 import { TableRefresh } from "@/components/realtime/table-refresh";
 import { EnrolledClassesList } from "@/components/dashboard/enrolled-classes-list";
 import { EducatorHub } from "@/components/dashboard/educator-hub";
+import { ClassInvitationsCard } from "@/components/dashboard/class-invitations-card";
+import { getMyClassInvitations } from "@/lib/queries/class-invites";
 
 export default async function DashboardHubPage() {
   const profile = await getCurrentProfile();
@@ -27,10 +29,11 @@ export default async function DashboardHubPage() {
     return <EducatorHub />;
   }
 
-  const [classes, announcements, resume] = await Promise.all([
+  const [classes, announcements, resume, invitations] = await Promise.all([
     getEnrolledClasses(profile.id),
     getAnnouncementsForUser(10),
     getResumeLesson(profile.id),
+    getMyClassInvitations(),
   ]);
 
   /* Stats needs the class summaries; the next-lesson fallback only runs when there's nothing to
@@ -59,6 +62,7 @@ export default async function DashboardHubPage() {
         </p>
       </div>
 
+      <ClassInvitationsCard invitations={invitations} />
       <StatCards stats={stats} />
       <ContinueWatchingHero lesson={heroLesson} />
 

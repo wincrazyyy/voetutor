@@ -224,6 +224,10 @@ export interface ClassInvite {
   revoked_at: string | null;
   redeemed_by: string | null;
   redeemed_at: string | null;
+  /** Set = an account-targeted invitation from the Find a student picker; only that account can redeem it. */
+  invited_user_id: string | null;
+  /** Stamped when the invited student declines (blocks redemption + re-invites for 30 days). */
+  declined_at: string | null;
   created_at: string;
   updated_at: string;
 }

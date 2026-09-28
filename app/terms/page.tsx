@@ -114,6 +114,10 @@ export default function TermsOfService() {
                 not copy or export it in bulk, and delete any copies you keep once you no longer teach the student;
               </li>
               <li>
+                use the student search only to invite students to your own classes — never to send unsolicited,
+                repeated, or unrelated invitations;
+              </li>
+              <li>
                 when you create an account for a student, have that student&apos;s (or, for a minor, their parent or
                 guardian&apos;s) permission to provide their details.
               </li>

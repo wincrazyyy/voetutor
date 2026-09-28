@@ -41,6 +41,7 @@ const STATUS_BADGE: Record<ClassInviteStatus, { label: string; className: string
   redeemed: { label: "Redeemed", className: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
   expired: { label: "Expired", className: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
   revoked: { label: "Revoked", className: "bg-destructive/10 text-destructive" },
+  declined: { label: "Declined", className: "bg-muted text-muted-foreground" },
 };
 
 /** Deterministic UTC string for SSR + first client render (avoids a hydration mismatch); localized post-mount. */
@@ -337,7 +338,29 @@ export function ClassInviteManager({
                           <span className="truncate">{invite.pass_name}</span>
                         </span>
                       ) : null}
-                      {invite.email ? (
+                      {invite.invited_user_id ? (
+                        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-foreground">
+                          <UserAvatar
+                            avatarUrl={invite.invitee?.avatar_url ?? null}
+                            firstName={invite.invitee?.first_name ?? null}
+                            lastName={invite.invitee?.last_name ?? null}
+                            displayName={invite.invitee?.display_name ?? null}
+                            size={20}
+                          />
+                          <span className="truncate">
+                            Invitation to{" "}
+                            <span className="font-semibold">
+                              {invite.invitee
+                                ? getDisplayName(
+                                    invite.invitee.first_name,
+                                    invite.invitee.last_name,
+                                    invite.invitee.display_name,
+                                  )
+                                : "a student"}
+                            </span>
+                          </span>
+                        </span>
+                      ) : invite.email ? (
                         <span className="inline-flex min-w-0 items-center gap-1 text-sm text-foreground">
                           <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <span className="truncate">{invite.email}</span>
