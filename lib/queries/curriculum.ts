@@ -59,7 +59,12 @@ interface ResourcePlacementRow {
   resources: Resource;
 }
 
-export async function getCurriculumForClass(classId: string, userId: string): Promise<TopicWithChildren[]> {
+/**
+ * A class's curriculum tree in reading order. `userId` overlays that user's progress onto every video;
+ * pass null for a progress-free skeleton (class-wide analytics that read the roster's progress
+ * themselves), which skips the progress query entirely.
+ */
+export async function getCurriculumForClass(classId: string, userId: string | null): Promise<TopicWithChildren[]> {
   const supabase = await createClient();
 
   const [{ data: topicsRaw }, { data: subtopicsRaw }, nodes] = await Promise.all([
@@ -106,7 +111,7 @@ export async function getCurriculumForClass(classId: string, userId: string): Pr
 
   const videoIds = [...new Set(videoPlacements.map((p) => p.videos.id))];
   let progressMap = new Map<string, { is_completed: boolean; last_position: string | null }>();
-  if (videoIds.length > 0) {
+  if (userId && videoIds.length > 0) {
     const { data: progressRaw } = await supabase
       .from("user_video_progress")
       .select("video_id, is_completed, last_position")

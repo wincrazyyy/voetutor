@@ -1,23 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { CheckCircle2, CircleDashed, Clock, EyeOff, PlayCircle } from "lucide-react";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { relativeTime } from "@/lib/utils/format";
+import { formatWatchTime, relativeTime } from "@/lib/utils/format";
 import type { StudentClassProgress } from "@/lib/queries/student-insights";
-
-function formatWatchTime(seconds: number): string {
-  if (!seconds || seconds < 1) return "0m";
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  if (hrs > 0) return `${hrs}h ${mins}m`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
-}
 
 /** Fixed locale + UTC so server and client render the same string (no hydration mismatch). */
 const ABS_DATE = new Intl.DateTimeFormat("en-GB", {
@@ -46,14 +37,17 @@ function StatCell({ label, value, hint }: { label: string; value: string; hint?:
  * Panels B + C of the student insight page: the overview stat cells (completion vs class average,
  * counts, watch time, coverage, activity window) and the per-topic accordion with per-video rows.
  * Out-of-scope videos render greyed "No access" rows so the educator still sees the whole
- * curriculum shape (plan D8). All ratios arrive denominator-guarded from the query layer.
+ * curriculum shape (plan D8). All ratios arrive denominator-guarded from the query layer. Each lesson
+ * title opens that lesson's viewers page — the reverse lens, who else watched it.
  */
 export function StudentProgressBreakdown({
   progress,
   classAverage,
+  classId,
 }: {
   progress: StudentClassProgress;
   classAverage: number;
+  classId: string;
 }) {
   const coverage =
     progress.total_duration_seconds === 0
@@ -158,7 +152,14 @@ export function StudentProgressBreakdown({
                                 !video.accessible && "opacity-50",
                               )}
                             >
-                              <td className="px-5 py-2.5 font-medium">{video.title}</td>
+                              <td className="px-5 py-2.5 font-medium">
+                                <Link
+                                  href={`/statistics/${classId}/lessons/${video.video_id}`}
+                                  className="hover:text-primary hover:underline underline-offset-2"
+                                >
+                                  {video.title}
+                                </Link>
+                              </td>
                               <td className="px-5 py-2.5">
                                 {!video.accessible ? (
                                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
 import type { ForumPostListItem } from "@/lib/queries/forum";
-import { getDisplayName } from "@/lib/utils/format";
+import { authorDisplayName } from "@/lib/utils/format";
 import { ForumPostList } from "@/components/forum/forum-post-list";
 
 interface ForumSearchableListProps {
@@ -21,11 +21,7 @@ export function ForumSearchableList({ posts, classId, classEducatorId, emptyHint
     const q = query.trim().toLowerCase();
     if (!q) return posts;
     return posts.filter((p) => {
-      const author = getDisplayName(
-        p.author?.first_name ?? null,
-        p.author?.last_name ?? null,
-        p.author?.display_name ?? null,
-      ).toLowerCase();
+      const author = authorDisplayName(p.author).toLowerCase();
       return p.title.toLowerCase().includes(q) || p.content.toLowerCase().includes(q) || author.includes(q);
     });
   }, [query, posts]);

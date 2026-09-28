@@ -67,11 +67,9 @@ function deriveSignals(tab: StudentClassTab, studentAccess: StudentAccess): stri
   if (progress.first_activity_at === null && enrolledDays >= 7) {
     signals.push("Never started");
   }
-  /* The class average is computed over the FULL curriculum, so it is not comparable to a scoped
-     student's accessible-denominator completion %; skip the average-relative badges for them. */
-  const comparableToAverage = studentAccess.scope !== "scoped";
+  /* The class average is Access-Pass aware (every student measured on the lessons they can open), so
+     it compares like-for-like with this student's accessible-denominator completion % — scoped or not. */
   if (
-    comparableToAverage &&
     stats.average_completion_rate > 0 &&
     progress.completion_percent <= stats.average_completion_rate - 20
   ) {
@@ -82,7 +80,6 @@ function deriveSignals(tab: StudentClassTab, studentAccess: StudentAccess): stri
   }
   if (
     signals.length === 0 &&
-    comparableToAverage &&
     progress.completion_percent >= stats.average_completion_rate
   ) {
     signals.push("On track");
@@ -122,7 +119,11 @@ function ClassInsightBody({
 
       <StudentDetailHeader detail={tab.detail} access={studentAccess} signals={signals} />
 
-      <StudentProgressBreakdown progress={tab.progress} classAverage={tab.stats.average_completion_rate} />
+      <StudentProgressBreakdown
+        progress={tab.progress}
+        classAverage={tab.stats.average_completion_rate}
+        classId={tab.cls.id}
+      />
 
       <StudentEngagementPanel engagement={tab.engagement} classId={tab.cls.id} />
     </div>

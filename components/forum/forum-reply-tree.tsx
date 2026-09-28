@@ -10,7 +10,7 @@ import { ConfirmDeleteButton } from "@/components/shared/buttons/confirm-delete-
 import { IconActionButton } from "@/components/shared/buttons/icon-action-button";
 import { cn } from "@/lib/utils";
 import { FORUM_LIMITS } from "@/lib/forum/limits";
-import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { authorDisplayName, relativeTime } from "@/lib/utils/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import type { ForumReplyWithAuthor } from "@/lib/queries/forum";
 import { ForumUpvoteButton } from "@/components/forum/forum-upvote-button";
@@ -22,7 +22,7 @@ import { deleteForumReplyAction, updateForumReplyAction } from "@/app/actions/fo
 interface ForumReplyTreeProps {
   classId: string;
   postId: string;
-  postAuthorId: string;
+  postAuthorId: string | null;
   replies: ForumReplyWithAuthor[];
   currentUserId: string;
   isAdmin: boolean;
@@ -91,13 +91,14 @@ function ReplyNode({
   const isAuthor = reply.author_id === currentUserId;
   const canEdit = (isAuthor || isAdmin) && !reply.is_deleted;
   const canDelete = (isAuthor || canModerate) && !reply.is_deleted;
-  const isOP = reply.author_id === postAuthorId;
+  /* Two deleted accounts both have a NULL author — never let that read as "same person". */
+  const isOP = reply.author_id !== null && reply.author_id === postAuthorId;
   const isClassEducator = Boolean(classEducatorId) && reply.author_id === classEducatorId;
   const edited = !reply.is_deleted && new Date(reply.updated_at).getTime() - new Date(reply.created_at).getTime() > 2000;
 
   const authorName = reply.is_deleted
     ? "[deleted]"
-    : getDisplayName(reply.author?.first_name ?? null, reply.author?.last_name ?? null, reply.author?.display_name ?? null);
+    : authorDisplayName(reply.author);
   const saveEdit = () => {
     setError(null);
     startTransition(async () => {
@@ -153,10 +154,11 @@ function ReplyNode({
                 firstName={reply.author?.first_name ?? null}
                 lastName={reply.author?.last_name ?? null}
                 displayName={reply.author?.display_name ?? null}
+                deleted={!reply.author}
                 size={20}
               />
             )}
-            <span className={cn("min-w-0 max-w-full truncate font-semibold", reply.is_deleted ? "text-muted-foreground italic" : "text-foreground")}>
+            <span className={cn("min-w-0 max-w-full truncate font-semibold", reply.is_deleted || !reply.author ? "text-muted-foreground italic" : "text-foreground")}>
               {authorName}
             </span>
             {!reply.is_deleted && isOP && (

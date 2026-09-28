@@ -1,22 +1,28 @@
+import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, BarChart3, BookOpen } from "lucide-react";
 
 import { getCurrentProfile } from "@/lib/queries/profile";
 import { getClassById } from "@/lib/queries/classes";
-import { getEducatorClassStats, getStudentRosterProgress } from "@/lib/queries/educator";
-import { getVideoAnalyticsForClass } from "@/lib/queries/video-analytics";
+import { countUnansweredPosts } from "@/lib/queries/educator";
+import { getClassEngagement } from "@/lib/queries/class-engagement";
+import { watchTotalParts } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StudentProgressList } from "@/components/educator/student-progress-list";
+import { LessonEngagementList } from "@/components/educator/lesson-engagement-list";
+import { ClassEngagementTabs } from "@/components/educator/class-engagement-tabs";
 
 export default async function ClassStatisticsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ classId: string }>;
+  searchParams: Promise<{ view?: string | string[] }>;
 }) {
-  const { classId } = await params;
+  const [{ classId }, { view }] = await Promise.all([params, searchParams]);
   const profile = await getCurrentProfile();
   if (!profile) redirect("/auth/login");
   if (profile.role === "educator" && !profile.is_approved) redirect("/pending");
@@ -26,12 +32,13 @@ export default async function ClassStatisticsPage({
   if (!cls) notFound();
   if (profile.role === "educator" && cls.educator_id !== profile.id) redirect("/dashboard");
 
-  const [stats, videoAnalytics, roster] = await Promise.all([
-    getEducatorClassStats(classId),
-    getVideoAnalyticsForClass(classId),
-    getStudentRosterProgress(classId),
+  const [engagement, unansweredPosts] = await Promise.all([
+    getClassEngagement(classId),
+    countUnansweredPosts(classId),
   ]);
-  const watchHours = (stats.total_watch_seconds / 3600).toFixed(1);
+  const summary = engagement.summary;
+  const watch = watchTotalParts(summary.total_watch_seconds);
+  const hasPasses = summary.pass_students > 0;
 
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-5xl mx-auto w-full space-y-8">
@@ -63,73 +70,88 @@ export default async function ClassStatisticsPage({
         <p className="text-muted-foreground">Engagement and progress metrics across {cls.title}.</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <StatCell label="Enrolled Students" value={`${stats.total_students}`} />
-        <StatCell label="Lessons Available" value={`${stats.total_videos}`} />
-        <StatCell label="Total Completions" value={`${stats.total_completions}`} />
-        <StatCell label="Average Completion Rate" value={`${stats.average_completion_rate}%`} />
-        <StatCell label="Total Watch Time" value={`${watchHours} hrs`} />
-        <StatCell label="Open Forum Threads" value={`${stats.unanswered_posts}`} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
+        <StatCell
+          label="Enrolled Students"
+          value={summary.total_students}
+          hint={
+            summary.total_students === 0
+              ? undefined
+              : hasPasses
+                ? `${summary.full_access_students} full access · ${summary.pass_students} on a pass`
+                : "All on full access"
+          }
+        />
+        <StatCell label="Lessons Available" value={summary.total_videos} />
+        <StatCell
+          label="Total Completions"
+          value={summary.total_completions}
+          hint={hasPasses ? "Within each student's access" : undefined}
+        />
+        <StatCell
+          label="Average Completion Rate"
+          value={`${summary.average_completion_rate}%`}
+          hint={hasPasses ? "Per student's accessible lessons" : undefined}
+        />
+        <StatCell
+          label="Total Watch Time"
+          value={
+            <>
+              {watch.value}
+              <span className="text-sm font-medium text-muted-foreground"> {watch.unit}</span>
+            </>
+          }
+        />
+        <StatCell label="Open Forum Threads" value={unansweredPosts} />
       </div>
 
-      <Card className="border-border bg-card shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-border">
-          <h2 className="text-lg font-bold">Per-Video Analytics</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Minutes viewed is the total watch time across enrolled students; completions counts students who finished the lesson.
-          </p>
-        </div>
-        {videoAnalytics.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No videos in this class yet.
-          </div>
-        ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-0 text-sm sm:min-w-[34rem]">
-              <thead>
-                <tr className="border-b border-border text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-3 py-3 sm:px-5">Video</th>
-                  <th className="px-3 py-3 text-right sm:px-5">Minutes Viewed</th>
-                  <th className="px-3 py-3 text-right sm:px-5">Completions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {videoAnalytics.map((video) => (
-                  <tr key={video.videoId} className="border-b border-border/50 last:border-0">
-                    <td className="px-3 py-3 font-medium sm:px-5">{video.title}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-muted-foreground sm:px-5">
-                      {video.minutesViewed > 0 ? video.minutesViewed.toLocaleString() : "—"}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-muted-foreground sm:px-5">
-                      {video.completions > 0 ? video.completions.toLocaleString() : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      <Card className="border-border bg-card shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-border">
-          <h2 className="text-lg font-bold">Student Progress</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Expand a student to see their per-lesson completion, watch time, and resume position —
-            or open their full profile for the deep view.
-          </p>
-        </div>
-        <StudentProgressList students={roster.students} classId={classId} />
-      </Card>
+      <ClassEngagementTabs
+        initialView={view === "students" ? "students" : "lessons"}
+        lessonCount={engagement.lessons.length}
+        studentCount={summary.total_students}
+        lessons={
+          <Card className="gap-0 overflow-hidden border-border bg-card py-0 shadow-sm">
+            <div className="border-b border-border p-5">
+              <h2 className="text-lg font-bold">Who watched each lesson</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Open a lesson to see exactly which students completed it, who stopped partway, and who
+                hasn&apos;t started. Students outside a lesson&apos;s Access Pass aren&apos;t counted.
+              </p>
+            </div>
+            <LessonEngagementList
+              classId={classId}
+              lessons={engagement.lessons}
+              rosterSize={summary.total_students}
+            />
+          </Card>
+        }
+        students={
+          <Card className="gap-0 overflow-hidden border-border bg-card py-0 shadow-sm">
+            <div className="border-b border-border p-5">
+              <h2 className="text-lg font-bold">What each student watched</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Expand a student to see their per-lesson status, watch time, and resume position — or open
+                their full profile for the deep view.
+              </p>
+            </div>
+            <StudentProgressList students={engagement.students} classId={classId} />
+          </Card>
+        }
+      />
     </div>
   );
 }
 
-function StatCell({ label, value }: { label: string; value: string }) {
+function StatCell({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <Card className="p-5 border-border bg-card shadow-sm">
+    <Card className="gap-3 p-4 border-border bg-card shadow-sm sm:gap-6 sm:p-5">
       <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">{label}</div>
-      <div className="mt-auto text-2xl font-black">{value}</div>
+      <div className="mt-auto">
+        <div className="text-xl font-black sm:text-2xl">{value}</div>
+        {/* Every cell reserves the same two-line hint zone, so values line up across a row whether or
+            not that cell has a hint. */}
+        <div className="mt-1 min-h-8 text-xs text-muted-foreground">{hint}</div>
+      </div>
     </Card>
   );
 }

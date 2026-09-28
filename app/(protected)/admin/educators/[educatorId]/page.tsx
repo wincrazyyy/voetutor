@@ -117,7 +117,8 @@ export default async function AdminEducatorHudPage({
                 removes their login, public profile and reviews, every class they own — with all
                 topics, lessons, notes, announcements, forum threads, and every student&apos;s
                 enrolment and progress in those classes — plus their entire content library and all
-                uploaded videos and files. This cannot be undone.
+                uploaded videos and files. Any forum posts they wrote in other educators&apos; classes
+                stay, shown as from a &ldquo;Deleted account&rdquo;. This cannot be undone.
               </>
             }
           />

@@ -376,7 +376,8 @@ export interface AnnouncementRead {
 export interface ForumPost {
   id: string;
   class_id: string;
-  author_id: string;
+  /** NULL once the author's account is deleted (ON DELETE SET NULL) — rendered as "Deleted account". */
+  author_id: string | null;
   type: ForumPostType;
   video_id: string | null;
   title: string;
@@ -392,7 +393,8 @@ export interface ForumReply {
   id: string;
   post_id: string;
   parent_reply_id: string | null;
-  author_id: string;
+  /** NULL once the author's account is deleted (ON DELETE SET NULL) — rendered as "Deleted account". */
+  author_id: string | null;
   content: string;
   upvotes: number;
   is_deleted: boolean;

@@ -3,7 +3,9 @@ import { CalendarDays, GraduationCap, Layers, Phone, School, Target } from "luci
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { AccessChips } from "@/components/educator/access-chips";
 import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { whatsappHref } from "@/lib/utils/whatsapp";
 import type { StudentAccess } from "@/lib/queries/class-access";
 import type { StudentClassDetail } from "@/lib/queries/student-insights";
 
@@ -84,8 +86,7 @@ export function StudentDetailHeader({
   signals: string[];
 }) {
   const name = getDisplayName(detail.first_name, detail.last_name, detail.display_name);
-  const whatsappDigits = (detail.whatsapp_number ?? "").replace(/\D/g, "");
-  const whatsappHref = whatsappDigits.length >= 8 ? `https://wa.me/${whatsappDigits}` : undefined;
+  const whatsappLink = whatsappHref(detail.whatsapp_number) ?? undefined;
 
   return (
     <Card className="border-border bg-card p-5 shadow-sm sm:p-6">
@@ -105,26 +106,7 @@ export function StudentDetailHeader({
                 Student
               </Badge>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {access.scope === "full" ? (
-                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs md:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Full
-                </span>
-              ) : access.passes.length === 0 ? (
-                <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-xs md:text-[10px] font-semibold uppercase tracking-wider text-destructive">
-                  Restricted · no passes
-                </span>
-              ) : (
-                access.passes.map((pass) => (
-                  <span
-                    key={pass.id}
-                    className="inline-flex min-w-0 max-w-[10rem] items-center rounded-full bg-gold/10 px-2 py-0.5 text-xs md:text-[10px] font-semibold text-gold"
-                  >
-                    <span className="truncate">{pass.name}</span>
-                  </span>
-                ))
-              )}
-            </div>
+            <AccessChips access={access} className="mt-1" />
           </div>
         </div>
 
@@ -144,7 +126,7 @@ export function StudentDetailHeader({
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {detail.whatsapp_number && (
-          <DetailRow icon={Phone} label="WhatsApp" value={detail.whatsapp_number} href={whatsappHref} />
+          <DetailRow icon={Phone} label="WhatsApp" value={detail.whatsapp_number} href={whatsappLink} />
         )}
         {detail.school && <DetailRow icon={School} label="School" value={detail.school} />}
         {detail.school_year && (

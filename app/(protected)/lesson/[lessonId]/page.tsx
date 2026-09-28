@@ -76,6 +76,11 @@ export default async function LessonPlayerPage({
     supabase.from("classes").select("educator_id").eq("id", classId).maybeSingle(),
   ]);
   const classEducatorId = (clsRow.data as { educator_id: string | null } | null)?.educator_id ?? null;
+  /* Only the class's educator (or an admin) can open the viewers page — the same guard it enforces. */
+  const viewersHref =
+    profile.role === "admin" || (classEducatorId !== null && classEducatorId === profile.id)
+      ? `/statistics/${classId}/lessons/${lessonId}`
+      : null;
 
   /* A playback token is minted only for a fully encoded video. If Cloudflare
      is not configured the token mint fails softly and the player shows a
@@ -110,6 +115,7 @@ export default async function LessonPlayerPage({
       initialCompleted={progress?.is_completed ?? false}
       userId={profile.id}
       classEducatorId={classEducatorId}
+      viewersHref={viewersHref}
     />
   );
 }

@@ -10,7 +10,10 @@ export default function ProtectedLayout({
     <UploadManagerProvider>
       <div className="flex h-dvh w-full overflow-hidden bg-background">
         <Sidebar />
-        <main className="flex-1 min-w-0 overflow-y-auto bg-muted/20 pt-14 lg:pt-0">
+        {/* `relative` makes main the containing block for absolutely positioned descendants (every
+            Tailwind `sr-only` label is one). Without it they resolve against the viewport, escape main's
+            scroll clip, and stretch the DOCUMENT — a blank band under the shell on long pages. */}
+        <main className="relative flex-1 min-w-0 overflow-y-auto bg-muted/20 pt-14 lg:pt-0">
           {children}
         </main>
       </div>

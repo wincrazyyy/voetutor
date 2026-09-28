@@ -408,13 +408,9 @@ CREATE POLICY progress_select_authorized ON user_video_progress
     USING (
         (SELECT internal.is_admin())
         OR user_id = (SELECT auth.uid())
-        OR EXISTS (
-            SELECT 1 FROM public.video_placements vp
-            WHERE vp.video_id = user_video_progress.video_id
-              AND (SELECT internal.is_class_educator(internal.placement_class_id(vp.topic_id, vp.subtopic_id)))
-        )
+        OR internal.can_view_student_progress(user_id, video_id)
     );
-COMMENT ON POLICY progress_select_authorized ON user_video_progress IS 'Permits students to fetch their own telemetry state, while granting educators visibility over progress for any video placed (topic- or subtopic-level) in a class they own — resolved via internal.placement_class_id + internal.is_class_educator so the policy never reads classes/topics/subtopics under RLS.';
+COMMENT ON POLICY progress_select_authorized ON user_video_progress IS 'Students read their own telemetry; admins read all; an educator reads a student''s progress on a video only while that student is CURRENTLY enrolled in a class the educator teaches where the video is placed (internal.can_view_student_progress, topic- or subtopic-level). Leaving the class ends the educator''s view; re-enrolling restores it.';
 
 CREATE POLICY progress_insert_self ON user_video_progress
     FOR INSERT TO authenticated

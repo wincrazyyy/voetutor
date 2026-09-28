@@ -85,7 +85,17 @@ export function CurriculumSectionLabel({ children, tone = "muted" }: { children:
   );
 }
 
-export function CurriculumSearchInput({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+export function CurriculumSearchInput({
+  value,
+  onChange,
+  placeholder = "Search lessons and notes…",
+  label = "Search lessons and notes",
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder?: string;
+  label?: string;
+}) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -93,8 +103,8 @@ export function CurriculumSearchInput({ value, onChange }: { value: string; onCh
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Search lessons and notes…"
-        aria-label="Search lessons and notes"
+        placeholder={placeholder}
+        aria-label={label}
         className="bg-card pl-9 pr-10 [&::-webkit-search-cancel-button]:hidden"
       />
       {value.trim().length > 0 && (

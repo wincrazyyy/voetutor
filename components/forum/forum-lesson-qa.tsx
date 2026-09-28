@@ -8,7 +8,8 @@ import { ArrowRight, MessageSquare, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FORUM_LIMITS } from "@/lib/forum/limits";
-import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { authorDisplayName, relativeTime } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import type { ForumPostListItem, ForumReplyWithAuthor } from "@/lib/queries/forum";
 import { ForumReplyComposer } from "@/components/forum/forum-reply-composer";
@@ -149,11 +150,7 @@ function LessonThread({
 }) {
   const [replying, setReplying] = useState(false);
 
-  const studentName = getDisplayName(
-    thread.author?.first_name ?? null,
-    thread.author?.last_name ?? null,
-    thread.author?.display_name ?? null,
-  );
+  const studentName = authorDisplayName(thread.author);
   const threadByEducator = Boolean(classEducatorId) && thread.author?.id === classEducatorId;
 
   return (
@@ -173,12 +170,13 @@ function LessonThread({
           firstName={thread.author?.first_name ?? null}
           lastName={thread.author?.last_name ?? null}
           displayName={thread.author?.display_name ?? null}
+          deleted={!thread.author}
           size={32}
         />
         <div className="flex flex-col gap-1 min-w-0">
           <div className="flex items-baseline justify-between gap-2">
             <span className="min-w-0 text-sm font-bold text-foreground flex items-center gap-1.5">
-              <span className="truncate">{studentName}</span>
+              <span className={cn("truncate", !thread.author && "italic text-muted-foreground")}>{studentName}</span>
               {threadByEducator && (
                 <Badge variant="secondary" className="bg-primary/10 text-primary border-transparent text-[10px] sm:text-[9px] uppercase tracking-wider font-bold pointer-events-none">
                   Educator
@@ -199,7 +197,7 @@ function LessonThread({
           {thread.replies.map((reply) => {
             const replyName = reply.is_deleted
               ? "[deleted]"
-              : getDisplayName(reply.author?.first_name ?? null, reply.author?.last_name ?? null, reply.author?.display_name ?? null);
+              : authorDisplayName(reply.author);
             const replyByEducator = Boolean(classEducatorId) && reply.author?.id === classEducatorId;
             return (
               <div key={reply.id} className="flex items-start gap-2">
@@ -225,13 +223,14 @@ function LessonThread({
                     firstName={reply.author?.first_name ?? null}
                     lastName={reply.author?.last_name ?? null}
                     displayName={reply.author?.display_name ?? null}
+                    deleted={!reply.author}
                     size={24}
                   />
                 )}
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <div className="flex items-baseline gap-2">
                     <span className="min-w-0 text-sm font-bold text-foreground flex items-center gap-1.5">
-                      <span className="truncate">{replyName}</span>
+                      <span className={cn("truncate", !reply.author && !reply.is_deleted && "italic text-muted-foreground")}>{replyName}</span>
                       {!reply.is_deleted && replyByEducator && (
                         <Badge variant="secondary" className="bg-primary/10 text-primary border-transparent text-[10px] sm:text-[9px] uppercase tracking-wider font-bold pointer-events-none">
                           Educator

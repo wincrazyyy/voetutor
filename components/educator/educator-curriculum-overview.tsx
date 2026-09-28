@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  CheckCircle2,
   ChevronDown,
   Clock,
   FileText,
   FolderTree,
   GripVertical,
   PlayCircle,
+  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -53,10 +55,12 @@ import type {
   TopicWithChildren,
   VideoWithProgress,
 } from "@/lib/queries/curriculum";
+import type { LessonCompletionCount } from "@/lib/queries/class-engagement";
 import type { LibraryVideo } from "@/lib/queries/video-library";
 import type { LibraryNote } from "@/lib/queries/note-library";
 import type { VideoStatus } from "@/lib/types/database";
 import { formatBytes, formatShortDuration } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import {
   reorderNodeContentAction,
   reorderSubtopicsAction,
@@ -77,6 +81,42 @@ interface EducatorCurriculumOverviewProps {
   curriculum: TopicWithChildren[];
   libraryVideos: LibraryVideo[];
   libraryNotes: LibraryNote[];
+  /** Per-video completed/eligible counts for the "who watched" chips; null hides them (read failed). */
+  lessonCounts?: Record<string, LessonCompletionCount> | null;
+}
+
+/* Read by every video row without threading the counts through the topic → subtopic → content tree. */
+const LessonCountsContext = createContext<Record<string, LessonCompletionCount> | null>(null);
+
+/**
+ * "12/20" — how many of the students who can open this lesson have completed it; opens the lesson's
+ * viewers page. Turns primary with a check once every eligible student has finished.
+ */
+function WhoWatchedChip({ classId, videoId }: { classId: string; videoId: string }) {
+  const counts = useContext(LessonCountsContext);
+  const count = counts?.[videoId];
+  if (!count) return null;
+  const done = count.eligible > 0 && count.completed === count.eligible;
+  const label =
+    count.eligible === 0
+      ? "No students can open this lesson yet — see details"
+      : `${count.completed} of ${count.eligible} students completed — see who watched`;
+  return (
+    <Link
+      href={`/statistics/${classId}/lessons/${videoId}`}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "relative inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs tabular-nums transition-colors after:absolute after:-inset-2 after:content-[''] sm:text-[10px] xl:after:hidden",
+        done
+          ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
+          : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary",
+      )}
+    >
+      {done ? <CheckCircle2 className="h-3 w-3" /> : <Users className="h-3 w-3" />}
+      {count.eligible === 0 ? "—" : `${count.completed}/${count.eligible}`}
+    </Link>
+  );
 }
 
 type Kind = "topic" | "subtopic" | "video" | "note";
@@ -373,6 +413,7 @@ function SortableVideoRow({
         )}
       </Link>
       <div className="flex items-center gap-1 shrink-0 pr-2">
+        <WhoWatchedChip classId={classId} videoId={video.id} />
         <span className="text-xs sm:text-[10px] text-muted-foreground border border-border px-1.5 py-0.5 rounded bg-background">
           {formatShortDuration(video.duration)}
         </span>
@@ -728,6 +769,7 @@ export function EducatorCurriculumOverview({
   curriculum,
   libraryVideos,
   libraryNotes,
+  lessonCounts = null,
 }: EducatorCurriculumOverviewProps) {
   const router = useRouter();
   const [topics, setTopics] = useState<TopicWithChildren[]>(curriculum);
@@ -851,76 +893,78 @@ export function EducatorCurriculumOverview({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold flex items-center gap-2">
-          <FolderTree className="w-6 h-6 text-primary" />
-          Curriculum
-        </h2>
-        <TopicFormDialog classId={classId} mode="create" />
-      </div>
-
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive">
-          <span className="min-w-0 break-words">{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="relative shrink-0 hover:opacity-70 after:absolute after:-inset-3 after:content-[''] sm:after:hidden">
-            <X className="w-4 h-4" />
-          </button>
+    <LessonCountsContext.Provider value={lessonCounts}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold flex items-center gap-2">
+            <FolderTree className="w-6 h-6 text-primary" />
+            Curriculum
+          </h2>
+          <TopicFormDialog classId={classId} mode="create" />
         </div>
-      )}
 
-      {topics.length === 0 ? (
-        <Card className="p-10 border border-dashed border-border bg-card/50 text-center">
-          <FolderTree className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
-          <h3 className="text-lg font-bold mb-1">No topics yet</h3>
-          <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            Use <span className="font-semibold text-foreground">Add Topic</span> above to start building this class&apos;s curriculum. Each topic holds subtopics, videos and notes.
-          </p>
-        </Card>
-      ) : (
-        <DndContext
-          id="curriculum-board"
-          sensors={sensors}
-          collisionDetection={detectCollisions}
-          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
-        >
-          <Accordion type="multiple" value={openTopics} onValueChange={setOpenTopics} className="w-full flex flex-col gap-4">
-            <SortableContext items={topics.map((t) => `${TID}${t.id}`)} strategy={verticalListSortingStrategy}>
-              {topics.map((topic) => (
-                <SortableTopic
-                  key={topic.id}
-                  topic={topic}
-                  classId={classId}
-                  libraryVideos={libraryVideos}
-                  libraryNotes={libraryNotes}
-                  activeKind={activeDrag?.kind ?? null}
-                  onError={setError}
-                  isOpen={openTopics.includes(topic.id)}
-                  onToggle={(id) =>
-                    setOpenTopics((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-                  }
-                />
-              ))}
-            </SortableContext>
-          </Accordion>
-          <DragOverlay>
-            {activeDrag ? (
-              <div className="flex items-center gap-2 rounded-md border border-primary/30 bg-card shadow-lg px-4 py-3">
-                <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
-                {activeDrag.kind === "video" && <PlayCircle className="w-4 h-4 text-primary shrink-0" />}
-                {activeDrag.kind === "note" && <FileText className="w-4 h-4 text-primary shrink-0" />}
-                {activeDrag.kind === "topic" && <FolderTree className="w-4 h-4 text-primary shrink-0" />}
-                {activeDrag.kind === "subtopic" && <FolderTree className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
-                <span className="text-sm font-medium truncate max-w-[60vw] sm:max-w-xs">{activeDrag.title}</span>
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
-      )}
-    </div>
+        {error && (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive">
+            <span className="min-w-0 break-words">{error}</span>
+            <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="relative shrink-0 hover:opacity-70 after:absolute after:-inset-3 after:content-[''] sm:after:hidden">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {topics.length === 0 ? (
+          <Card className="p-10 border border-dashed border-border bg-card/50 text-center">
+            <FolderTree className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
+            <h3 className="text-lg font-bold mb-1">No topics yet</h3>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto">
+              Use <span className="font-semibold text-foreground">Add Topic</span> above to start building this class&apos;s curriculum. Each topic holds subtopics, videos and notes.
+            </p>
+          </Card>
+        ) : (
+          <DndContext
+            id="curriculum-board"
+            sensors={sensors}
+            collisionDetection={detectCollisions}
+            measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          >
+            <Accordion type="multiple" value={openTopics} onValueChange={setOpenTopics} className="w-full flex flex-col gap-4">
+              <SortableContext items={topics.map((t) => `${TID}${t.id}`)} strategy={verticalListSortingStrategy}>
+                {topics.map((topic) => (
+                  <SortableTopic
+                    key={topic.id}
+                    topic={topic}
+                    classId={classId}
+                    libraryVideos={libraryVideos}
+                    libraryNotes={libraryNotes}
+                    activeKind={activeDrag?.kind ?? null}
+                    onError={setError}
+                    isOpen={openTopics.includes(topic.id)}
+                    onToggle={(id) =>
+                      setOpenTopics((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+                    }
+                  />
+                ))}
+              </SortableContext>
+            </Accordion>
+            <DragOverlay>
+              {activeDrag ? (
+                <div className="flex items-center gap-2 rounded-md border border-primary/30 bg-card shadow-lg px-4 py-3">
+                  <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
+                  {activeDrag.kind === "video" && <PlayCircle className="w-4 h-4 text-primary shrink-0" />}
+                  {activeDrag.kind === "note" && <FileText className="w-4 h-4 text-primary shrink-0" />}
+                  {activeDrag.kind === "topic" && <FolderTree className="w-4 h-4 text-primary shrink-0" />}
+                  {activeDrag.kind === "subtopic" && <FolderTree className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
+                  <span className="text-sm font-medium truncate max-w-[60vw] sm:max-w-xs">{activeDrag.title}</span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        )}
+      </div>
+    </LessonCountsContext.Provider>
   );
 }

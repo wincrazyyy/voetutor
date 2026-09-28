@@ -16,6 +16,20 @@ export function getDisplayName(firstName: string | null, lastName: string | null
   return firstName ?? lastName ?? "Unknown User";
 }
 
+/** Shown in place of a name when the author's account was deleted (forum author_id is ON DELETE SET NULL). */
+export const DELETED_ACCOUNT_LABEL = "Deleted account";
+
+/**
+ * Display name for a forum author that may be gone: the name when the profile resolved, else
+ * "Deleted account". A null author means the account was deleted — profiles_public admits every
+ * author of forum content the viewer can see, so a live account never renders as deleted.
+ */
+export function authorDisplayName(
+  author: { first_name: string | null; last_name: string | null; display_name: string | null } | null | undefined,
+): string {
+  return author ? getDisplayName(author.first_name, author.last_name, author.display_name) : DELETED_ACCOUNT_LABEL;
+}
+
 export function formatPrice(priceCents: number, currency: string): string {
   if (priceCents === 0) return "Free";
   try {
@@ -89,4 +103,45 @@ export function relativeTime(iso: string): string {
   if (mo < 12) return `${mo} ${mo === 1 ? "month" : "months"} ago`;
   const y = Math.floor(d / 365);
   return `${y} ${y === 1 ? "year" : "years"} ago`;
+}
+
+/** Compact watch-time label: "1h 5m", "4m 12s", "38s"; "0m" for nothing watched. */
+export function formatWatchTime(seconds: number): string {
+  if (!seconds || seconds < 1) return "0m";
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+/** Player-style timestamp for a playhead position: "4:07", "1:02:45". */
+export function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/**
+ * A watch-time TOTAL for stat cells, split so callers can style the unit: minutes under an hour
+ * ("42" "min", "< 1" "min" for a few seconds), hours:minutes from an hour up ("1:30" "hrs"). Never a
+ * decimal hour — "1.5 hrs" reads ambiguously; "1:30 hrs" doesn't.
+ */
+export function watchTotalParts(seconds: number): { value: string; unit: "min" | "hrs" } {
+  const total = Math.max(0, Math.floor(seconds));
+  if (total === 0) return { value: "0", unit: "min" };
+  if (total < 60) return { value: "< 1", unit: "min" };
+  if (total < 3600) return { value: String(Math.floor(total / 60)), unit: "min" };
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  return { value: `${h}:${String(m).padStart(2, "0")}`, unit: "hrs" };
+}
+
+/** watchTotalParts as one string: "42 min", "1:30 hrs". */
+export function formatWatchTotal(seconds: number): string {
+  const { value, unit } = watchTotalParts(seconds);
+  return `${value} ${unit}`;
 }

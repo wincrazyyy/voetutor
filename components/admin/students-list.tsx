@@ -37,7 +37,7 @@ export function StudentsList({ students, currentUserId }: StudentsListProps) {
     const q = query.trim().toLowerCase();
     if (!q) return students;
     return students.filter((student) => {
-      const haystack = [student.first_name, student.last_name, student.display_name]
+      const haystack = [student.first_name, student.last_name, student.display_name, student.email]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -65,7 +65,7 @@ export function StudentsList({ students, currentUserId }: StudentsListProps) {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search students by name…"
+          placeholder="Search students by name or email…"
           aria-label="Search students"
           inputMode="search"
           enterKeyHint="search"
@@ -92,7 +92,7 @@ export function StudentsList({ students, currentUserId }: StudentsListProps) {
           <Search className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
           <h3 className="mb-1 text-lg font-bold">No matches</h3>
           <p className="text-sm text-muted-foreground">
-            No student matches &ldquo;{query.trim()}&rdquo;. Try a different name.
+            No student matches &ldquo;{query.trim()}&rdquo;. Try a different name or email.
           </p>
         </Card>
       ) : (
@@ -115,6 +115,9 @@ export function StudentsList({ students, currentUserId }: StudentsListProps) {
                 />
                 <div className="min-w-0">
                   <span className="block truncate font-semibold">{name}</span>
+                  {student.email ? (
+                    <span className="block truncate text-sm text-muted-foreground">{student.email}</span>
+                  ) : null}
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {student.enrolledCount} {student.enrolledCount === 1 ? "class" : "classes"}
                     {joined ? ` · joined ${joined}` : null}
@@ -141,9 +144,10 @@ export function StudentsList({ students, currentUserId }: StudentsListProps) {
                     action={deleteStudentAccountAction}
                     description={
                       <>
-                        removes their login, every class enrolment and all lesson progress, their forum
-                        posts and replies, upvotes, announcement read receipts, and any class reports they
-                        filed. This cannot be undone.
+                        removes their login, every class enrolment and all lesson progress, upvotes,
+                        announcement read receipts, and any class reports they filed. Their forum posts and
+                        replies stay in the discussion, shown as from a &ldquo;Deleted account&rdquo;. This
+                        cannot be undone.
                       </>
                     }
                   />

@@ -30,10 +30,9 @@ export interface EducatorTeachingAggregates {
   total_completions: number;
   total_watch_seconds: number;
   /**
-   * completions ÷ Σ(students × lessons) per class, 0–100; 0 when the denominator is 0. The
-   * denominator is the FULL curriculum for every student — Access-Pass-scoped students count
-   * against lessons they cannot reach (inherited from getEducatorClassStats, same as /statistics),
-   * so the UI labels this "across the full curriculum".
+   * completions ÷ Σ(lessons each student can open) across classes, 0–100; 0 when the denominator is 0.
+   * Access-Pass aware (inherited from getEducatorClassStats, same as /statistics): a pass student is
+   * measured only against the lessons their passes grant.
    */
   overall_completion_rate: number;
 }
@@ -129,10 +128,7 @@ export async function getEducatorAdminHud(educatorId: string): Promise<EducatorA
 
   const publishedClasses = classes.filter((c) => c.is_published).length;
   const totalCompletions = classes.reduce((acc, c) => acc + c.stats.total_completions, 0);
-  const completionDenominator = classes.reduce(
-    (acc, c) => acc + c.stats.total_students * c.stats.total_videos,
-    0,
-  );
+  const completionDenominator = classes.reduce((acc, c) => acc + c.stats.accessible_total, 0);
 
   const teaching: EducatorTeachingAggregates = {
     total_classes: classes.length,

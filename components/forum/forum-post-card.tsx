@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDeleteButton } from "@/components/shared/buttons/confirm-delete-button";
 import { IconActionButton } from "@/components/shared/buttons/icon-action-button";
 import { FORUM_LIMITS } from "@/lib/forum/limits";
-import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { authorDisplayName, relativeTime } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import type { ForumPostListItem } from "@/lib/queries/forum";
 import { ForumUpvoteButton } from "@/components/forum/forum-upvote-button";
@@ -48,11 +49,7 @@ export function ForumPostCard({ classId, post, currentUserId, isAdmin, canModera
   const canDelete = isAuthor || canModerate;
   const canResolve = isAuthor || canModerate;
 
-  const authorName = getDisplayName(
-    post.author?.first_name ?? null,
-    post.author?.last_name ?? null,
-    post.author?.display_name ?? null,
-  );
+  const authorName = authorDisplayName(post.author);
   const edited = new Date(post.updated_at).getTime() - new Date(post.created_at).getTime() > 2000;
 
   const saveEdit = () => {
@@ -138,9 +135,10 @@ export function ForumPostCard({ classId, post, currentUserId, isAdmin, canModera
                 firstName={post.author?.first_name ?? null}
                 lastName={post.author?.last_name ?? null}
                 displayName={post.author?.display_name ?? null}
+                deleted={!post.author}
                 size={20}
               />
-              <span className="min-w-0 max-w-full truncate font-semibold text-foreground">{authorName}</span>
+              <span className={cn("min-w-0 max-w-full truncate font-semibold", post.author ? "text-foreground" : "italic text-muted-foreground")}>{authorName}</span>
               {classEducatorId && post.author?.id === classEducatorId && (
                 <Badge variant="secondary" className="bg-primary/10 text-primary border-transparent text-[11px] uppercase tracking-wider font-bold pointer-events-none sm:text-[9px]">
                   Educator

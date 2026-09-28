@@ -429,7 +429,10 @@ export function ClassInviteManager({
                       </>
                     ) : (
                       <span className="text-sm text-muted-foreground">
-                        Redeemed {relativeTime(invite.redeemed_at)}
+                        {invite.redeemed_by
+                          ? "Redeemed by a student who is no longer in this class"
+                          : "Redeemed by a deleted account"}{" "}
+                        {relativeTime(invite.redeemed_at)}
                       </span>
                     )}
                   </div>

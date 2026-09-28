@@ -1,3 +1,5 @@
+import { UserX } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 import { getInitials } from "@/lib/utils/format";
 
@@ -16,6 +18,8 @@ export interface UserAvatarProps {
   displayName: string | null;
   /** A token ("sm" | "md" | "lg") or an explicit pixel size. Defaults to "md". */
   size?: AvatarSize | number;
+  /** The account behind this chip was deleted — renders a neutral "no user" circle instead of initials. */
+  deleted?: boolean;
   className?: string;
 }
 
@@ -33,6 +37,7 @@ export function UserAvatar({
   lastName,
   displayName,
   size = "md",
+  deleted = false,
   className,
 }: UserAvatarProps) {
   const isToken = typeof size === "string";
@@ -41,6 +46,18 @@ export function UserAvatar({
   const style = isToken ? undefined : { width: size, height: size, fontSize: Math.round(size * 0.42) };
 
   const base = cn("shrink-0 overflow-hidden rounded-full border border-border", boxClass, className);
+
+  if (deleted) {
+    return (
+      <div
+        style={style}
+        className={cn(base, "flex items-center justify-center bg-muted text-muted-foreground")}
+        aria-hidden
+      >
+        <UserX className="h-[55%] w-[55%]" />
+      </div>
+    );
+  }
 
   if (avatarUrl) {
     return (

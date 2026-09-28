@@ -1,54 +1,61 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, CheckCircle2, CircleDashed, PlayCircle, Clock } from "lucide-react";
+import { ArrowUpRight, Clock } from "lucide-react";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import type { StudentRosterEntry, StudentVideoProgress } from "@/lib/queries/educator";
+import { LessonStatusLabel } from "@/components/educator/lesson-status";
+import { AccessChips } from "@/components/educator/access-chips";
+import { cn } from "@/lib/utils";
+import { formatWatchTime } from "@/lib/utils/format";
+import type { StudentRosterRow } from "@/lib/queries/class-engagement";
 
-type StudentEntry = StudentRosterEntry & { videos: StudentVideoProgress[] };
-
-function formatWatchTime(seconds: number): string {
-  if (!seconds || seconds < 1) return "0m";
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  if (hrs > 0) return `${hrs}h ${mins}m`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
-}
-
-export function StudentProgressList({
-  students,
-  classId,
-}: {
-  students: StudentEntry[];
-  classId: string;
-}) {
+/**
+ * The "By student" lens of the class statistics: one expandable row per enrolled student with their
+ * per-lesson status. Completion uses the ACCESSIBLE denominator — lessons outside a scoped student's
+ * Access Pass render greyed "No access" rows — so it agrees exactly with the "By lesson" lens. Each
+ * lesson title opens that lesson's viewers page; the arrow opens the student's full insight page.
+ */
+export function StudentProgressList({ students, classId }: { students: StudentRosterRow[]; classId: string }) {
   if (students.length === 0) {
-    return (
-      <div className="p-8 text-center text-sm text-muted-foreground">No students enrolled yet.</div>
-    );
+    return <div className="p-8 text-center text-sm text-muted-foreground">No students enrolled yet.</div>;
   }
 
   return (
     <Accordion type="single" collapsible className="w-full">
       {students.map((student) => {
         const completionPct =
-          student.total_videos === 0 ? 0 : Math.round((student.completed_count / student.total_videos) * 100);
+          student.accessible_total === 0
+            ? 0
+            : Math.round((student.completed_count / student.accessible_total) * 100);
         return (
           <AccordionItem key={student.user_id} value={student.user_id} className="border-border">
             <div className="flex items-center pr-3 sm:pr-4">
               <div className="min-w-0 flex-1">
                 <AccordionTrigger className="px-5 py-4 hover:no-underline hover:bg-muted/30">
                   <div className="flex items-center gap-3 w-full pr-1 sm:gap-4 sm:pr-4">
-                    <UserAvatar avatarUrl={null} firstName={null} lastName={null} displayName={student.name} size="sm" />
+                    <UserAvatar
+                      avatarUrl={student.avatar_url}
+                      firstName={student.first_name}
+                      lastName={student.last_name}
+                      displayName={student.display_name}
+                      size="sm"
+                    />
                     <div className="flex flex-col items-start min-w-0">
-                      <span className="text-sm font-bold text-foreground truncate">{student.name}</span>
+                      <span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-bold text-foreground truncate">{student.name}</span>
+                        <AccessChips access={student.access} />
+                      </span>
                       <span className="text-xs text-muted-foreground">
-                        {student.completed_count} / {student.total_videos}{" "}
-                        <span className="whitespace-nowrap">lessons completed · {completionPct}%</span>
+                        {student.accessible_total === 0 ? (
+                          "No accessible lessons"
+                        ) : (
+                          <>
+                            {student.completed_count} / {student.accessible_total}{" "}
+                            <span className="whitespace-nowrap">lessons completed · {completionPct}%</span>
+                          </>
+                        )}
                       </span>
                     </div>
                     <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground font-medium shrink-0">
@@ -58,13 +65,15 @@ export function StudentProgressList({
                   </div>
                 </AccordionTrigger>
               </div>
-              <Link
-                href={`/students/${student.user_id}?class=${classId}`}
-                className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-9"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-                <span className="sr-only">View full student profile</span>
-              </Link>
+              {student.is_student && (
+                <Link
+                  href={`/students/${student.user_id}?class=${classId}`}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-9"
+                >
+                  <ArrowUpRight className="h-4 w-4" />
+                  <span className="sr-only">View full student profile</span>
+                </Link>
+              )}
             </div>
             <AccordionContent className="p-0">
               <div className="w-full overflow-x-auto">
@@ -78,29 +87,30 @@ export function StudentProgressList({
                   </tr>
                 </thead>
                 <tbody>
-                  {student.videos.map((video) => (
-                    <tr key={video.video_id} className="border-b border-border/50 last:border-0">
-                      <td className="px-5 py-2.5 font-medium">{video.title}</td>
+                  {student.lessons.map((lesson) => (
+                    <tr
+                      key={lesson.video_id}
+                      className={cn(
+                        "border-b border-border/50 last:border-0",
+                        lesson.status === "no_access" && "opacity-50",
+                      )}
+                    >
+                      <td className="px-5 py-2.5 font-medium">
+                        <Link
+                          href={`/statistics/${classId}/lessons/${lesson.video_id}`}
+                          className="hover:text-primary hover:underline underline-offset-2"
+                        >
+                          {lesson.title}
+                        </Link>
+                      </td>
                       <td className="px-5 py-2.5">
-                        {video.is_completed ? (
-                          <span className="inline-flex items-center gap-1.5 text-primary font-medium">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Completed
-                          </span>
-                        ) : video.started ? (
-                          <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
-                            <PlayCircle className="w-3.5 h-3.5" /> In progress
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                            <CircleDashed className="w-3.5 h-3.5" /> Not started
-                          </span>
-                        )}
+                        <LessonStatusLabel status={lesson.status} />
                       </td>
                       <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
-                        {video.watch_seconds > 0 ? formatWatchTime(video.watch_seconds) : "—"}
+                        {lesson.watch_seconds > 0 ? formatWatchTime(lesson.watch_seconds) : "—"}
                       </td>
                       <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
-                        {video.last_position_seconds > 0 ? formatWatchTime(video.last_position_seconds) : "—"}
+                        {lesson.last_position_seconds > 0 ? formatWatchTime(lesson.last_position_seconds) : "—"}
                       </td>
                     </tr>
                   ))}

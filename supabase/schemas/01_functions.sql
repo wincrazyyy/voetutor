@@ -237,11 +237,16 @@ CREATE OR REPLACE FUNCTION internal.protect_forum_post_ownership()
 RETURNS TRIGGER AS $$
 BEGIN
     IF NOT internal.is_admin() THEN
-        IF NEW.author_id IS DISTINCT FROM OLD.author_id THEN
+        IF NEW.author_id IS DISTINCT FROM OLD.author_id
+           AND NOT (NEW.author_id IS NULL AND pg_trigger_depth() > 1) THEN
             RAISE EXCEPTION 'SECURITY VIOLATION: Post authorship cannot be reassigned.';
         END IF;
         IF NEW.class_id IS DISTINCT FROM OLD.class_id THEN
             RAISE EXCEPTION 'SECURITY VIOLATION: Posts cannot be moved between classes.';
+        END IF;
+        IF (NEW.title IS DISTINCT FROM OLD.title OR NEW.content IS DISTINCT FROM OLD.content)
+           AND OLD.author_id IS DISTINCT FROM (SELECT auth.uid()) THEN
+            RAISE EXCEPTION 'SECURITY VIOLATION: Only the author may edit a post (moderators may only remove it).';
         END IF;
         IF NEW.is_pinned IS DISTINCT FROM OLD.is_pinned AND NOT internal.is_class_educator(OLD.class_id) THEN
             RAISE EXCEPTION 'SECURITY VIOLATION: Only the class educator or an admin can pin or unpin a thread.';
@@ -250,7 +255,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-COMMENT ON FUNCTION internal.protect_forum_post_ownership() IS 'Prevents users (incl. the post author) from tampering with a forum post''s authorship, class association, or pin state. The pin flag is reserved to the class educator (internal.is_class_educator) or an admin; authorship/class moves are admin-only.';
+COMMENT ON FUNCTION internal.protect_forum_post_ownership() IS 'Prevents users (incl. the post author) from tampering with a forum post''s authorship, class association, body, or pin state. Authorship/class moves are admin-only — except the author_id -> NULL write the ON DELETE SET NULL cascade performs when the author''s account is deleted (a nested write, pg_trigger_depth() > 1, never reachable from a user statement), which keeps the thread as a "deleted account" post. Title/content may be changed only by the author (or an admin): the class educator moderates by resolving, pinning or deleting, never by rewriting a student''s words — and nobody can rewrite a deleted account''s post. The pin flag is reserved to the class educator (internal.is_class_educator) or an admin.';
 
 CREATE OR REPLACE FUNCTION internal.protect_forum_post_upvotes()
 RETURNS TRIGGER AS $$
@@ -298,7 +303,7 @@ BEGIN
             RAISE EXCEPTION 'SECURITY VIOLATION: Replies cannot be moved between threads.';
         END IF;
         IF NEW.content IS DISTINCT FROM OLD.content
-           AND OLD.author_id <> auth.uid()
+           AND OLD.author_id IS DISTINCT FROM (SELECT auth.uid())
            AND NOT (OLD.is_deleted = FALSE AND NEW.is_deleted = TRUE) THEN
             RAISE EXCEPTION 'SECURITY VIOLATION: Only the author may edit a reply (moderators may only remove it).';
         END IF;
@@ -306,7 +311,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-COMMENT ON FUNCTION internal.protect_forum_reply_integrity() IS 'Anti-tampering guard for forum_replies UPDATEs. Non-admins cannot reassign authorship or move a reply to another thread/parent, and may not rewrite a body that is not their own — except a class educator (or the author) may blank the content while tombstoning it (is_deleted false -> true), which backs the soft-delete moderation path. Depth-guarded so the upvote-ledger maintenance write passes.';
+COMMENT ON FUNCTION internal.protect_forum_reply_integrity() IS 'Anti-tampering guard for forum_replies UPDATEs. Non-admins cannot reassign authorship or move a reply to another thread/parent, and may not rewrite a body that is not their own — except a class educator (or the author) may blank the content while tombstoning it (is_deleted false -> true), which backs the soft-delete moderation path. A reply whose author account was deleted (author_id NULL) can be edited by nobody but an admin (IS DISTINCT FROM, so a NULL author never slips through). Depth-guarded so the upvote-ledger maintenance write and the author-deletion SET NULL cascade pass.';
 
 CREATE OR REPLACE FUNCTION internal.validate_forum_post_video_class()
 RETURNS TRIGGER AS $$
@@ -576,6 +581,74 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
 COMMENT ON FUNCTION internal.is_class_educator(UUID) IS 'Bypasses RLS to check if the current user is the educator of a given class, preventing infinite recursion loops. search_path is empty and references are fully qualified to neutralize object-shadowing attacks against SECURITY DEFINER execution.';
+
+CREATE OR REPLACE FUNCTION internal.can_view_profile(p_target UUID, p_role public.user_role, p_is_approved BOOLEAN)
+RETURNS BOOLEAN AS $$
+DECLARE
+    v_uid UUID := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN FALSE;
+    END IF;
+    IF p_target = v_uid THEN
+        RETURN TRUE;
+    END IF;
+    IF p_role = 'admin'::public.user_role
+       OR (p_role = 'educator'::public.user_role AND p_is_approved) THEN
+        RETURN TRUE;
+    END IF;
+    IF internal.is_admin() THEN
+        RETURN TRUE;
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM public.class_enrollments ce
+        JOIN public.classes c ON c.id = ce.class_id
+        WHERE ce.user_id = p_target
+          AND c.educator_id = v_uid
+    ) THEN
+        RETURN TRUE;
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM public.forum_posts fp
+        WHERE fp.author_id = p_target
+          AND fp.class_id IN (SELECT internal.get_user_class_ids())
+          AND (fp.type = 'general'::public.forum_post_type
+               OR internal.video_visible_in_class(fp.video_id, fp.class_id))
+    ) THEN
+        RETURN TRUE;
+    END IF;
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.forum_replies fr
+        JOIN public.forum_posts fp ON fp.id = fr.post_id
+        WHERE fr.author_id = p_target
+          AND fr.is_deleted = FALSE
+          AND fp.class_id IN (SELECT internal.get_user_class_ids())
+          AND (fp.type = 'general'::public.forum_post_type
+               OR internal.video_visible_in_class(fp.video_id, fp.class_id))
+    );
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
+COMMENT ON FUNCTION internal.can_view_profile(UUID, public.user_role, BOOLEAN) IS 'Row filter of the profiles_public view: may the caller see this account''s name, avatar and role? TRUE for the caller themselves; for approved educators and admins (public-facing, and every student must see their class educator); for admins viewing anyone; for the educator of a class the target is currently enrolled in (their roster); and for the author of a VISIBLE forum post or live (non-tombstoned) reply in a class the caller belongs to — so forum attribution survives a student leaving the class, while a student can never enumerate classmates (or count a class) beyond the people who posted in threads they can see. Video Q&A threads count only where the caller can see the video (internal.video_visible_in_class), matching the forum select policies. SECURITY DEFINER, empty search_path, fully-qualified references.';
+
+CREATE OR REPLACE FUNCTION internal.can_view_student_progress(p_user UUID, p_video UUID)
+RETURNS BOOLEAN AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.video_placements vp
+        JOIN public.class_enrollments ce
+          ON ce.class_id = internal.placement_class_id(vp.topic_id, vp.subtopic_id)
+         AND ce.user_id = p_user
+        JOIN public.classes c ON c.id = ce.class_id
+        WHERE vp.video_id = p_video
+          AND c.educator_id = (SELECT auth.uid())
+    );
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
+COMMENT ON FUNCTION internal.can_view_student_progress(UUID, UUID) IS 'Educator branch of progress_select_authorized: TRUE when the caller teaches a class that p_video is placed in (topic- or subtopic-level, via internal.placement_class_id) AND p_user is CURRENTLY enrolled in that class. Leaving or being removed from the class ends the educator''s view of the student''s progress; re-enrolling restores it (the rows are keyed by user + video and never deleted on unenrol). SECURITY DEFINER so the policy never reads video_placements / class_enrollments under RLS. Empty search_path, fully-qualified references.';
 
 CREATE OR REPLACE FUNCTION internal.is_admin()
 RETURNS BOOLEAN AS $$
@@ -1210,6 +1283,53 @@ COMMENT ON FUNCTION public.get_class_student_detail(UUID, UUID) IS 'Educator/adm
 
 REVOKE EXECUTE ON FUNCTION public.get_class_student_detail(UUID, UUID) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.get_class_student_detail(UUID, UUID) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_get_user_emails(p_user_ids UUID[])
+RETURNS TABLE (user_id UUID, email TEXT) AS $$
+BEGIN
+    IF NOT (SELECT internal.is_admin()) THEN
+        RAISE EXCEPTION 'SECURITY VIOLATION: Only admins can read account email addresses.';
+    END IF;
+
+    RETURN QUERY
+    SELECT u.id, u.email::TEXT
+    FROM auth.users u
+    WHERE u.id = ANY(p_user_ids);
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
+COMMENT ON FUNCTION public.admin_get_user_emails(UUID[]) IS 'Admin-only read of sign-in email addresses from auth.users (which no app role can SELECT) for the given account ids — backs the email shown on the admin Students console and the Manage Student page. RAISEs for any non-admin caller, so the function body, not the grant, is the boundary. Deliberately admin-only: educators never receive student emails (the get_class_student_detail / educator_enroll_student_by_email no-oracle design). SECURITY DEFINER, empty search_path, fully-qualified references.';
+
+REVOKE EXECUTE ON FUNCTION public.admin_get_user_emails(UUID[]) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.admin_get_user_emails(UUID[]) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_class_student_contacts(p_class_id UUID)
+RETURNS TABLE (student_id UUID, whatsapp_number TEXT) AS $$
+DECLARE
+    v_uid UUID := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'AUTH REQUIRED: Sign in to view student contacts.';
+    END IF;
+
+    IF NOT ((SELECT internal.is_admin()) OR (SELECT internal.is_class_educator(p_class_id))) THEN
+        RAISE EXCEPTION 'Only the class educator or an admin may view student contacts.';
+    END IF;
+
+    RETURN QUERY
+    SELECT p.id, sp.whatsapp_number
+    FROM public.class_enrollments ce
+    JOIN public.profiles p ON p.id = ce.user_id
+    JOIN public.student_profiles sp ON sp.student_id = p.id
+    WHERE ce.class_id = p_class_id
+      AND p.role = 'student'::public.user_role
+      AND sp.whatsapp_number IS NOT NULL
+      AND BTRIM(sp.whatsapp_number) <> '';
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
+COMMENT ON FUNCTION public.get_class_student_contacts(UUID) IS 'Batch educator/admin read of the WhatsApp numbers of the students CURRENTLY enrolled in one class — backs the per-student WhatsApp reminder buttons on the lesson viewers page. Same boundary as get_class_student_detail (which already shows one student''s number to that class''s educator), just in one read: the caller must be an admin OR the educator of p_class_id (a true EXCEPTION otherwise), and only enrolled role=student accounts with a non-blank number are returned. Returns the number only — never email, school or any other field; base-table RLS on student_profiles stays self-or-admin. SECURITY DEFINER, empty search_path, fully-qualified references.';
+
+REVOKE EXECUTE ON FUNCTION public.get_class_student_contacts(UUID) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.get_class_student_contacts(UUID) TO authenticated;
 
 /* ==========  EDUCATOR PUBLIC PROFILE  ==========
    Trigger functions, the tier helper, and the public / admin RPCs backing the educator public

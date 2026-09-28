@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { chunk, selectAllPages } from "@/lib/supabase/paginate";
+import { getAccountEmails } from "@/lib/queries/account-emails";
 import type { Profile } from "@/lib/types/database";
 
 export async function getPendingEducators(): Promise<Profile[]> {
@@ -41,33 +43,51 @@ export async function getAllPlatformEducators(): Promise<Profile[]> {
 
 export interface StudentAccount extends Profile {
   enrolledCount: number;
+  /** Sign-in email (admin-only RPC); null when unavailable. */
+  email: string | null;
 }
 
 /**
  * Every student account, for the admin students console. Reads public.profiles directly (admin SELECT
- * RLS permits it) and attaches each student's enrolled-class count via a single grouped
- * class_enrollments read (admins can SELECT every enrolment row under enrollments_select_authorized).
+ * RLS permits it), attaches each student's enrolled-class count (admins can SELECT every enrolment row
+ * under enrollments_select_authorized) and their sign-in email (getAccountEmails). Every read is paged
+ * past PostgREST's silent 1000-row cap, and the enrolment read chunks its id list.
  */
 export async function getAllStudents(): Promise<StudentAccount[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, first_name, last_name, display_name, avatar_url, role, is_approved, approved_by, approved_at, created_at, updated_at")
-    .eq("role", "student")
-    .order("created_at", { ascending: false });
-  const students = (data ?? []) as Profile[];
+  const students = await selectAllPages<Profile>((from, to) =>
+    supabase
+      .from("profiles")
+      .select("id, first_name, last_name, display_name, avatar_url, role, is_approved, approved_by, approved_at, created_at, updated_at")
+      .eq("role", "student")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
   if (students.length === 0) return [];
 
   const ids = students.map((s) => s.id);
-  const { data: enrollmentRows } = await supabase
-    .from("class_enrollments")
-    .select("user_id")
-    .in("user_id", ids);
+  const [emails, enrollmentBatches] = await Promise.all([
+    getAccountEmails(ids),
+    Promise.all(
+      chunk(ids).map((batch) =>
+        selectAllPages<{ user_id: string; class_id: string }>((from, to) =>
+          supabase
+            .from("class_enrollments")
+            .select("user_id, class_id")
+            .in("user_id", batch)
+            .order("user_id", { ascending: true })
+            .order("class_id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+    ),
+  ]);
   const counts = new Map<string, number>();
-  for (const row of (enrollmentRows ?? []) as Array<{ user_id: string }>) {
+  for (const row of enrollmentBatches.flat()) {
     counts.set(row.user_id, (counts.get(row.user_id) ?? 0) + 1);
   }
-  return students.map((s) => ({ ...s, enrolledCount: counts.get(s.id) ?? 0 }));
+  return students.map((s) => ({ ...s, enrolledCount: counts.get(s.id) ?? 0, email: emails.get(s.id) ?? null }));
 }
 
 export async function getPendingEducatorCount(): Promise<number> {

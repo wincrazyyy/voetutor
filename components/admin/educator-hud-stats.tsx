@@ -3,7 +3,7 @@ import { Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatBytes, formatShortDuration } from "@/lib/utils/format";
+import { formatBytes, formatShortDuration, formatWatchTotal } from "@/lib/utils/format";
 import type {
   EducatorLibrarySummary,
   EducatorReviewSummary,
@@ -56,11 +56,11 @@ export function EducatorHudStats({ teaching, library, reviews, educatorId }: Edu
           <StatCell
             label="Completions"
             value={String(teaching.total_completions)}
-            hint={`${teaching.overall_completion_rate}% across the full curriculum`}
+            hint={`${teaching.overall_completion_rate}% of lessons students can open`}
           />
           <StatCell
             label="Watch time"
-            value={`${(teaching.total_watch_seconds / 3600).toFixed(1)} hrs`}
+            value={formatWatchTotal(teaching.total_watch_seconds)}
             hint="across all classes"
           />
           <StatCell

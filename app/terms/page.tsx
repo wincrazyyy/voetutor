@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "The terms governing your use of VOETutor, our premium video-tutoring platform for IB students and educators.",
 };
 
-const LAST_UPDATED = "10 July 2026";
+const LAST_UPDATED = "28 September 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -58,16 +58,16 @@ export default function TermsOfService() {
             <p>VOETutor has three kinds of account:</p>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                <strong className="text-foreground">Students</strong> enrol in classes, watch lessons, track their
+                <strong className="text-foreground">Students</strong>{" "}enrol in classes, watch lessons, track their
                 progress, and take part in class discussions.
               </li>
               <li>
-                <strong className="text-foreground">Educators</strong> apply for an account, and — once approved by an
+                <strong className="text-foreground">Educators</strong>{" "}apply for an account, and — once approved by an
                 administrator — create classes, upload videos, publish them to the marketplace, and communicate with
                 enrolled students. Educator accounts remain in a pending state until approved.
               </li>
               <li>
-                <strong className="text-foreground">Administrators</strong> review educator applications, moderate the
+                <strong className="text-foreground">Administrators</strong>{" "}review educator applications, moderate the
                 marketplace, and manage the platform.
               </li>
             </ul>
@@ -95,6 +95,32 @@ export default function TermsOfService() {
               You are responsible for the accuracy of your class listings, including titles, descriptions, and prices.
               If you add student testimonials to your profile, you confirm they are genuine and that you have the
               person&apos;s permission to display their name, school, and photo.
+            </p>
+            <p>
+              <strong className="text-foreground">Student information.</strong>{" "}To help you teach, VOETutor shows you
+              personal information about the students in your classes — including their WhatsApp numbers, school,
+              school year, target grade, and learning progress. You agree to:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5">
+              <li>
+                use it only to teach and support those students in your VOETutor classes — for example, lesson
+                reminders and progress follow-ups;
+              </li>
+              <li>
+                never sell or share it, add students to unrelated marketing or group chats, or use it for any purpose
+                unrelated to your classes;
+              </li>
+              <li>
+                not copy or export it in bulk, and delete any copies you keep once you no longer teach the student;
+              </li>
+              <li>
+                when you create an account for a student, have that student&apos;s (or, for a minor, their parent or
+                guardian&apos;s) permission to provide their details.
+              </li>
+            </ul>
+            <p>
+              Misuse of student information is grounds for immediate suspension or termination of your educator
+              account.
             </p>
           </Section>
 

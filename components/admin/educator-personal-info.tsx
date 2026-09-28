@@ -10,6 +10,7 @@ import {
 
 import { Card } from "@/components/ui/card";
 import { relativeTime } from "@/lib/utils/format";
+import { whatsappHref } from "@/lib/utils/whatsapp";
 import type { EducatorProfile } from "@/lib/types/database";
 
 /** Fixed locale + UTC so server and client render the same string (no hydration mismatch). */
@@ -86,8 +87,7 @@ export function EducatorPersonalInfo({
   approvedAt,
 }: EducatorPersonalInfoProps) {
   const ep = educatorProfile;
-  const whatsappDigits = (ep?.whatsapp_number ?? "").replace(/\D/g, "");
-  const whatsappHref = whatsappDigits.length >= 8 ? `https://wa.me/${whatsappDigits}` : undefined;
+  const whatsappLink = whatsappHref(ep?.whatsapp_number) ?? undefined;
   const degreeLine = [ep?.education_degree, ep?.education_major].filter(Boolean).join(" · ");
 
   const hasApplicationDetails = Boolean(
@@ -111,7 +111,7 @@ export function EducatorPersonalInfo({
 
       <div className="grid gap-2 sm:grid-cols-2">
         {ep?.whatsapp_number ? (
-          <DetailRow icon={Phone} label="WhatsApp" value={ep.whatsapp_number} href={whatsappHref} />
+          <DetailRow icon={Phone} label="WhatsApp" value={ep.whatsapp_number} href={whatsappLink} />
         ) : null}
         {ep?.gender ? <DetailRow icon={User} label="Gender" value={ep.gender} /> : null}
         {ep?.education ? (

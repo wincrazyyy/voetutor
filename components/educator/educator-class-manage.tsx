@@ -19,6 +19,7 @@ import { getAnnouncementsForClass } from "@/lib/queries/announcements";
 import { AnnouncementsPanel } from "@/components/announcements/announcements-panel";
 import { TableRefresh } from "@/components/realtime/table-refresh";
 import type { Class } from "@/lib/types/database";
+import { watchTotalParts } from "@/lib/utils/format";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,15 +29,19 @@ import { EducatorCurriculumOverview } from "@/components/educator/educator-curri
 export async function EducatorClassManage({ cls, userId }: { cls: Class; userId: string }) {
   const classId = cls.id;
 
+  /* The stats read reuses the board's curriculum fetch (a pending promise overlaps it) and also yields
+     the board's per-lesson "who watched" counts; it degrades to zeros + hidden chips on failure rather
+     than taking down curriculum management. */
+  const curriculumPromise = getCurriculumForClass(classId, userId);
   const [curriculum, stats, announcements, libraryVideos, libraryNotes] = await Promise.all([
-    getCurriculumForClass(classId, userId),
-    getEducatorClassStats(classId),
+    curriculumPromise,
+    getEducatorClassStats(classId, { curriculum: curriculumPromise }),
     getAnnouncementsForClass(classId, 5),
     getVideoLibrary(userId),
     getNoteLibrary(userId),
   ]);
 
-  const totalWatchHours = (stats.total_watch_seconds / 3600).toFixed(1);
+  const totalWatch = watchTotalParts(stats.total_watch_seconds);
 
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full space-y-8">
@@ -114,8 +119,8 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
               <PlayCircle className="w-4 h-4 text-primary" />
             </div>
             <div className="text-2xl font-black">
-              {totalWatchHours}
-              <span className="text-sm text-muted-foreground font-medium"> hrs</span>
+              {totalWatch.value}
+              <span className="text-sm text-muted-foreground font-medium"> {totalWatch.unit}</span>
             </div>
           </Card>
         </Link>
@@ -137,6 +142,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
             curriculum={curriculum}
             libraryVideos={libraryVideos}
             libraryNotes={libraryNotes}
+            lessonCounts={stats.lesson_counts}
           />
         </div>
 
@@ -169,8 +175,8 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
               Detailed Statistics
             </h2>
             <p className="text-sm text-muted-foreground mb-3">
-              Drill into completions, watch time, and forum activity — click any student for their
-              full profile.
+              See who watched each lesson and what each student watched — or tap a lesson&apos;s
+              count on the curriculum to jump straight to its viewers.
             </p>
             <Link href={`/statistics/${classId}`} className="w-full">
               <Button variant="outline" className="w-full justify-between group">

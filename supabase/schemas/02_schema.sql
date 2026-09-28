@@ -103,11 +103,18 @@ CREATE TRIGGER enforce_educator_admin_fields
 
 CREATE VIEW public.profiles_public
 WITH (security_invoker = off) AS
-SELECT p.id, p.first_name, p.last_name, p.display_name, p.role, p.is_approved,
+SELECT p.id, p.first_name, p.last_name, p.display_name,
+       CASE
+           WHEN p.role = 'admin'::public.user_role AND NOT (SELECT internal.is_admin())
+               THEN 'educator'::public.user_role
+           ELSE p.role
+       END AS role,
+       p.is_approved,
        COALESCE(p.avatar_url, ep.avatar_url) AS avatar_url
 FROM public.profiles p
-LEFT JOIN public.educator_profiles ep ON ep.educator_id = p.id;
-COMMENT ON VIEW public.profiles_public IS 'Sanctioned cross-user projection of the profiles table (LEFT JOINed to educator_profiles for the public avatar_url). Runs with security_invoker = off (deliberate — the supabase security checklist flags this as the default to avoid, but here it is the design): the view bypasses RLS on profiles AND educator_profiles and returns the listed columns regardless of who is asking. Safety comes from (a) the column list itself being the access boundary, deliberately omitting created_at/updated_at and any future sensitive fields, and (b) the SELECT GRANT being limited to the authenticated role. avatar_url is COALESCE(profiles.avatar_url, educator_profiles.avatar_url) — the Settings account avatar (public `avatars` bucket, any user) wins, falling back to the educator masthead photo; non-sensitive (already public and served from public buckets); NULL when neither is set. App code MUST JOIN against this view (not the underlying table) when rendering another user''s identity in forums, Q&A, marketplace, etc. Any column added here becomes universally readable to every authenticated user — gate via a SECURITY DEFINER function instead if per-row filtering is needed. Defined AFTER educator_profiles so db diff''s in-order rebuild can resolve the join.';
+LEFT JOIN public.educator_profiles ep ON ep.educator_id = p.id
+WHERE internal.can_view_profile(p.id, p.role, p.is_approved);
+COMMENT ON VIEW public.profiles_public IS 'Sanctioned cross-user projection of the profiles table (LEFT JOINed to educator_profiles for the public avatar_url). Runs with security_invoker = off (deliberate): the view bypasses RLS on profiles AND educator_profiles, so its boundary is BOTH the column list AND the row filter internal.can_view_profile — the caller sees themselves, approved educators and admins, everyone if they are an admin, their own enrolled students if they teach, and the authors of forum content they can see in their classes. A student can therefore never list classmates or count a class; forum attribution survives a student leaving. The role column masks admin as educator for non-admin callers (admin status is never surfaced to students or educators). Deliberately omits created_at/updated_at, email and every sensitive field. avatar_url is COALESCE(profiles.avatar_url, educator_profiles.avatar_url) — the Settings account avatar wins, falling back to the educator masthead photo. App code MUST JOIN against this view (not the underlying table) when rendering another user''s identity; a NULL embed means the account was deleted (forum author_id is ON DELETE SET NULL) or is not visible to the caller. Any column added here becomes readable by everyone the row filter admits. Defined AFTER educator_profiles so db diff''s in-order rebuild can resolve the join. The SELECT GRANT is limited to authenticated.';
 
 GRANT SELECT ON public.profiles_public TO authenticated;
 
@@ -677,7 +684,7 @@ CREATE INDEX idx_announcement_reads_announcement_id ON announcement_reads(announ
 CREATE TABLE forum_posts (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     class_id UUID NOT NULL REFERENCES classes(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    author_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    author_id UUID REFERENCES profiles(id) ON DELETE SET NULL ON UPDATE CASCADE,
     type forum_post_type DEFAULT 'general'::forum_post_type NOT NULL,
     video_id UUID REFERENCES videos(id) ON DELETE CASCADE ON UPDATE CASCADE,
     title TEXT NOT NULL CHECK (char_length(title) <= 255),
@@ -693,6 +700,7 @@ CREATE TABLE forum_posts (
     )
 );
 COMMENT ON TABLE forum_posts IS 'Primary asynchronous discussion nodes establishing the root of a conversation thread.';
+COMMENT ON COLUMN forum_posts.author_id IS 'The post author. ON DELETE SET NULL (not CASCADE): deleting an account keeps the thread and its replies intact and renders it as from a "Deleted account" (Reddit-style); internal.protect_forum_post_ownership permits only that cascade to null it. New posts always carry the author (insert policy requires author_id = auth.uid()).';
 COMMENT ON COLUMN forum_posts.is_pinned IS 'Educator/admin sticky flag. Pinned threads float to the top of the forum list across all sorts. Only the class educator or an admin may toggle it (internal.protect_forum_post_ownership guards it against the post author).';
 COMMENT ON CONSTRAINT chk_forum_post_video_context ON forum_posts IS 'Enforces the presence of a target video reference exclusively when the thread context demands it.';
 
@@ -710,7 +718,7 @@ CREATE TABLE forum_replies (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     post_id UUID NOT NULL REFERENCES forum_posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
     parent_reply_id UUID REFERENCES forum_replies(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    author_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    author_id UUID REFERENCES profiles(id) ON DELETE SET NULL ON UPDATE CASCADE,
     content TEXT NOT NULL,
     upvotes INTEGER DEFAULT 0 NOT NULL CHECK (upvotes >= 0),
     is_deleted BOOLEAN DEFAULT FALSE NOT NULL,
@@ -719,6 +727,7 @@ CREATE TABLE forum_replies (
 );
 COMMENT ON TABLE forum_replies IS 'Conversational appendages supporting infinite nesting via an adjacency list architecture.';
 COMMENT ON COLUMN forum_replies.upvotes IS 'Denormalized endorsement counter fed by the forum_reply_upvotes ledger via internal.maintain_forum_reply_upvote_count. Never written directly by non-admins (internal.protect_forum_reply_upvotes guards it).';
+COMMENT ON COLUMN forum_replies.author_id IS 'The reply author. ON DELETE SET NULL (not CASCADE): deleting an account keeps the reply in the thread as from a "Deleted account" so conversations below it survive. New replies always carry the author (insert policy requires author_id = auth.uid()).';
 COMMENT ON COLUMN forum_replies.is_deleted IS 'Soft-delete tombstone. A deleted reply that still has children is flagged here (content blanked in the UI as "[deleted]") so the comment tree below it survives; leaf replies are hard-deleted instead.';
 COMMENT ON COLUMN forum_replies.post_id IS 'Binds the reply to the root discussion thread. Retained on all nested replies to prevent expensive recursive lookups when fetching a flat thread count.';
 COMMENT ON COLUMN forum_replies.parent_reply_id IS 'Self-referencing constraint enabling hierarchical, threaded comment trees. A NULL value indicates a top-level reply directly to the main post.';

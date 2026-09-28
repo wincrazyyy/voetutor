@@ -1,10 +1,12 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ChevronRight, UserCog } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, Mail, UserCog } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile, getProfileById } from "@/lib/queries/profile";
 import { getStudentProfile } from "@/lib/queries/student-profiles";
+import { getAccountEmails } from "@/lib/queries/account-emails";
+import { CopyTextButton } from "@/components/shared/buttons/copy-text-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,8 +39,9 @@ export default async function AdminStudentManagePage({
   if (!target || target.role !== "student") notFound();
 
   const supabase = await createClient();
-  const [studentProfile, enrollmentsRes] = await Promise.all([
+  const [studentProfile, emails, enrollmentsRes] = await Promise.all([
     getStudentProfile(studentId),
+    getAccountEmails([studentId]),
     supabase
       .from("class_enrollments")
       .select("class_id, enrolled_at, access_scope, classes!inner(id, title, code)")
@@ -48,6 +51,7 @@ export default async function AdminStudentManagePage({
   const enrollments = (enrollmentsRes.data ?? []) as unknown as EnrolledClassRow[];
 
   const name = getDisplayName(target.first_name, target.last_name, target.display_name);
+  const email = emails.get(studentId) ?? null;
 
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-3xl mx-auto w-full space-y-6">
@@ -85,6 +89,20 @@ export default async function AdminStudentManagePage({
                   Student
                 </Badge>
               </div>
+              {email ? (
+                <div className="mt-0.5 flex min-w-0 items-center gap-1">
+                  <a
+                    href={`mailto:${email}`}
+                    className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span className="break-all">{email}</span>
+                  </a>
+                  <CopyTextButton text={email} label="Copy email" size="icon-xs" />
+                </div>
+              ) : (
+                <p className="mt-0.5 text-sm text-muted-foreground">Email unavailable</p>
+              )}
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Joined {relativeTime(target.created_at)}
               </p>
@@ -160,9 +178,10 @@ export default async function AdminStudentManagePage({
             action={deleteStudentAccountAction}
             description={
               <>
-                removes their login, every class enrolment and all lesson progress, their forum
-                posts and replies, upvotes, announcement read receipts, and any class reports they
-                filed. This cannot be undone.
+                removes their login, every class enrolment and all lesson progress, upvotes,
+                announcement read receipts, and any class reports they filed. Their forum posts and
+                replies stay in the discussion, shown as from a &ldquo;Deleted account&rdquo;. This
+                cannot be undone.
               </>
             }
           />

@@ -1,27 +1,20 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlayCircle, BookOpen, Clock } from "lucide-react";
 import type { DashboardStats } from "@/lib/queries/progress";
+import { watchTotalParts, formatWatchTotal } from "@/lib/utils/format";
 
 interface StatCardsProps {
   stats: DashboardStats;
 }
 
-function formatHours(seconds: number): string {
-  const hours = seconds / 3600;
-  if (hours < 0.05) return "0";
-  return hours.toFixed(1);
-}
-
 function formatDelta(seconds: number): string {
-  if (seconds === 0) return "No change from last week";
+  if (Math.abs(seconds) < 60) return "About the same as last week";
   const sign = seconds > 0 ? "+" : "−";
-  const abs = Math.abs(seconds);
-  const hours = abs / 3600;
-  const value = hours < 0.05 ? `${Math.round(abs / 60)} min` : `${hours.toFixed(1)} hrs`;
-  return `${sign}${value} from last week`;
+  return `${sign}${formatWatchTotal(Math.abs(seconds))} from last week`;
 }
 
 export function StatCards({ stats }: StatCardsProps) {
+  const weeklyWatch = watchTotalParts(stats.weekly_watch_seconds);
   return (
     <div className="grid gap-6 md:grid-cols-3">
       <Card className="shadow-sm border-border bg-card">
@@ -66,8 +59,8 @@ export function StatCards({ stats }: StatCardsProps) {
         </CardHeader>
         <CardContent>
           <div className="text-3xl font-black text-foreground">
-            {formatHours(stats.weekly_watch_seconds)}
-            <span className="text-lg text-muted-foreground font-medium"> hrs</span>
+            {weeklyWatch.value}
+            <span className="text-lg text-muted-foreground font-medium"> {weeklyWatch.unit}</span>
           </div>
           <p className={`text-sm font-medium mt-1 ${stats.weekly_delta_seconds >= 0 ? "text-emerald-500" : "text-muted-foreground"}`}>
             {formatDelta(stats.weekly_delta_seconds)}

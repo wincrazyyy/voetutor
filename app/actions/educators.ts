@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile, getProfileById } from "@/lib/queries/profile";
 import { deleteVideo } from "@/lib/cloudflare/client";
 import { wipeNotePrefix } from "@/lib/storage/r2";
+import { selectAllPages } from "@/lib/supabase/paginate";
 import type { EducatorTier } from "@/lib/types/database";
 
 export interface DeleteEducatorState {
@@ -27,11 +28,15 @@ const ASSET_BUCKETS = ["educator-assets", "rte-images", "avatars"] as const;
 const PAGE = 100;
 const PLACEHOLDER = ".emptyFolderPlaceholder";
 
-/** Best-effort removal of every object under `{bucket}/{prefix}/`. Never throws. */
+/**
+ * Best-effort removal of every object under `{bucket}/{prefix}/`, except the object paths in `keep`.
+ * Never throws.
+ */
 async function wipeStoragePrefix(
   admin: SupabaseClient,
   bucket: string,
   prefix: string,
+  keep: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   try {
     const toRemove: string[] = [];
@@ -42,7 +47,8 @@ async function wipeStoragePrefix(
       if (error || !data) break;
       for (const obj of data) {
         if (!obj.name || obj.name === PLACEHOLDER) continue;
-        toRemove.push(`${prefix}/${obj.name}`);
+        const path = `${prefix}/${obj.name}`;
+        if (!keep.has(path)) toRemove.push(path);
       }
       if (data.length < PAGE) break;
     }
@@ -50,6 +56,40 @@ async function wipeStoragePrefix(
   } catch {
     /* best-effort: a storage hiccup must not leave the account half-deleted */
   }
+}
+
+/**
+ * The rte-images object paths (`{userId}/{file}`) embedded in the forum posts and live replies this
+ * account authored. Those posts SURVIVE the account delete (forum author_id is ON DELETE SET NULL, shown
+ * as "Deleted account"), so their images must survive the storage reap too or the kept threads would
+ * render broken images. Throws on a read error so the delete aborts rather than breaking kept threads.
+ */
+async function referencedForumImagePaths(admin: SupabaseClient, userId: string): Promise<Set<string>> {
+  const [posts, replies] = await Promise.all([
+    selectAllPages<{ content: string }>((from, to) =>
+      admin
+        .from("forum_posts")
+        .select("id, content")
+        .eq("author_id", userId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    selectAllPages<{ content: string }>((from, to) =>
+      admin
+        .from("forum_replies")
+        .select("id, content")
+        .eq("author_id", userId)
+        .eq("is_deleted", false)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+  const pattern = new RegExp(`/storage/v1/object/public/rte-images/(${userId}/[A-Za-z0-9._-]+)`, "g");
+  const keep = new Set<string>();
+  for (const row of [...posts, ...replies]) {
+    for (const match of row.content.matchAll(pattern)) keep.add(match[1]);
+  }
+  return keep;
 }
 
 /**
@@ -68,11 +108,14 @@ async function wipeStoragePrefix(
  *     ON DELETE SET NULL, so the account delete alone would leave them as ownerless, still-published
  *     ghost classes. Each class DELETE cascades its whole subtree via class_id ON DELETE CASCADE.
  *     No-op for a student (they own no classes).
- *  4. Hard-delete the auth user. profiles.id REFERENCES auth.users ON DELETE CASCADE, fanning out to
- *     the user's owner-keyed rows, enrolments + progress, forum posts/replies/upvotes, announcement
- *     reads, reports, etc. shouldSoftDelete stays false (default) so the cascade fires.
- *  5. Best-effort reap the external assets the cascade can't touch: Cloudflare videos + every
- *     storage bucket keyed by the user's id.
+ *  4. Capture the rte-images their SURVIVING forum content still embeds (referencedForumImagePaths).
+ *  5. Hard-delete the auth user. profiles.id REFERENCES auth.users ON DELETE CASCADE, fanning out to
+ *     the user's owner-keyed rows, enrolments + progress, upvotes, announcement reads, reports, etc.
+ *     Forum posts and replies are NOT deleted: their author_id is ON DELETE SET NULL, so threads stay
+ *     intact and show the content as from a "Deleted account" (Reddit-style). shouldSoftDelete stays
+ *     false (default) so the cascade fires.
+ *  6. Best-effort reap the external assets the cascade can't touch: Cloudflare videos + every
+ *     storage bucket keyed by the user's id — except the rte-images captured in step 4.
  */
 async function deleteAccountAndAssets(
   admin: SupabaseClient,
@@ -103,18 +146,28 @@ async function deleteAccountAndAssets(
     return { error: `Failed to delete the account's classes: ${classError.message}` };
   }
 
-  /* 4. The account itself — cascades the profile and everything owner-keyed off it. */
+  /* 4. Images the kept forum threads still embed (after step 3, so a deleted class's threads — gone with
+        the class — don't pin anything). */
+  let keptForumImages: Set<string>;
+  try {
+    keptForumImages = await referencedForumImagePaths(admin, userId);
+  } catch (e) {
+    return { error: `Failed to read the account's forum content: ${e instanceof Error ? e.message : String(e)}` };
+  }
+
+  /* 5. The account itself — cascades the profile and everything owner-keyed off it; forum content is
+        kept and de-attributed (author_id → NULL). */
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
   if (deleteError) {
     return { error: `Failed to delete the account: ${deleteError.message}` };
   }
 
-  /* 5. External assets (best-effort; the account is already gone at this point). */
+  /* 6. External assets (best-effort; the account is already gone at this point). */
   for (const uid of cloudflareUids) {
     await deleteVideo(uid).catch(() => undefined);
   }
   for (const bucket of ASSET_BUCKETS) {
-    await wipeStoragePrefix(admin, bucket, userId);
+    await wipeStoragePrefix(admin, bucket, userId, bucket === "rte-images" ? keptForumImages : undefined);
   }
   await wipeNotePrefix(userId);
 

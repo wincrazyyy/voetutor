@@ -12,6 +12,7 @@ import {
   Clock,
   Lock,
   AlertTriangle,
+  Users,
 } from "lucide-react";
 import {
   CurriculumItemRow,
@@ -48,6 +49,8 @@ interface LessonPlayerClientProps {
   initialCompleted: boolean;
   userId: string;
   classEducatorId: string | null;
+  /** The class-educator/admin link to this lesson's viewers page; null for students. */
+  viewersHref: string | null;
 }
 
 export function LessonPlayerClient({
@@ -64,6 +67,7 @@ export function LessonPlayerClient({
   initialCompleted,
   userId,
   classEducatorId,
+  viewersHref,
 }: LessonPlayerClientProps) {
   const flatVideos = curriculum.flatMap((topic) => [
     ...topic.videos.map((v) => v.id),
@@ -286,6 +290,20 @@ export function LessonPlayerClient({
               <p className="text-muted-foreground leading-relaxed text-sm whitespace-pre-line break-words">
                 {video.description ?? "No description provided for this lesson yet."}
               </p>
+              {viewersHref && (
+                <div className="rounded-lg border border-border bg-muted/20 p-4">
+                  <p className="text-sm font-semibold">Educator view</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    See which students have completed this lesson, who stopped partway, and who hasn&apos;t started.
+                  </p>
+                  <Button asChild variant="outline" size="sm" className="mt-3 gap-2">
+                    <Link href={viewersHref}>
+                      <Users className="h-4 w-4" />
+                      See who watched
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="discussion" className="m-0 flex flex-col xl:h-full outline-none">

@@ -4,7 +4,7 @@ import { BarChart3, BookOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatPrice, relativeTime } from "@/lib/utils/format";
+import { formatPrice, formatWatchTotal, relativeTime } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import type { EducatorClassWithStats } from "@/lib/queries/educator-insights";
 
@@ -59,7 +59,7 @@ export function EducatorClassBreakdown({ classes }: EducatorClassBreakdownProps)
                 <span>{cls.topic_count} topics</span>
                 <span>{cls.video_count} lessons</span>
                 <span>{cls.stats.average_completion_rate}% completion</span>
-                <span>{(cls.stats.total_watch_seconds / 3600).toFixed(1)}h watched</span>
+                <span>{formatWatchTotal(cls.stats.total_watch_seconds)} watched</span>
                 <span
                   className={cn(
                     cls.unanswered_post_count > 0 && "text-amber-600 dark:text-amber-400",

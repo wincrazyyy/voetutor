@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ForumPostListItem } from "@/lib/queries/forum";
-import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { authorDisplayName, relativeTime } from "@/lib/utils/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { stripMarkdown } from "@/lib/forum/strip-markdown";
 import { ForumUpvoteButton } from "@/components/forum/forum-upvote-button";
@@ -31,11 +31,7 @@ export function ForumPostList({ posts, classId, classEducatorId, emptyHint }: Fo
   return (
     <div className="flex flex-col gap-4">
       {posts.map((post) => {
-        const authorName = getDisplayName(
-          post.author?.first_name ?? null,
-          post.author?.last_name ?? null,
-          post.author?.display_name ?? null,
-        );
+        const authorName = authorDisplayName(post.author);
         return (
           <Card
             key={post.id}
@@ -62,9 +58,10 @@ export function ForumPostList({ posts, classId, classEducatorId, emptyHint }: Fo
                       firstName={post.author?.first_name ?? null}
                       lastName={post.author?.last_name ?? null}
                       displayName={post.author?.display_name ?? null}
+                      deleted={!post.author}
                       size={20}
                     />
-                    <span className="min-w-0 max-w-full truncate font-semibold text-foreground">{authorName}</span>
+                    <span className={cn("min-w-0 max-w-full truncate font-semibold", post.author ? "text-foreground" : "italic text-muted-foreground")}>{authorName}</span>
                     {classEducatorId && post.author?.id === classEducatorId && (
                       <Badge variant="secondary" className="bg-primary/10 text-primary border-transparent text-[11px] uppercase tracking-wider font-bold pointer-events-none sm:text-[9px]">
                         Educator

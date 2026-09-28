@@ -2,6 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurriculumForClass } from "@/lib/queries/curriculum";
 import { getClassesForEducator } from "@/lib/queries/educator";
 import { getDisplayName, intervalToSeconds } from "@/lib/utils/format";
+import { fetchProgressRows, type ProgressRow } from "@/lib/queries/progress-rows";
+import {
+  addPassItems,
+  collectPlacementContexts,
+  emptyGrants,
+  isVideoAccessible,
+} from "@/lib/curriculum/access-scope";
 import type { ClassPassItem, EnrollmentAccess, UserRole } from "@/lib/types/database";
 
 /**
@@ -80,16 +87,6 @@ export interface StudentClassProgress {
   last_progress_at: string | null;
 }
 
-interface ProgressRow {
-  video_id: string;
-  is_completed: boolean;
-  completed_at: string | null;
-  total_watch_time: string | null;
-  last_position: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 /**
  * One student's per-topic / per-video progress across one class, in curriculum reading order.
  * The skeleton comes from getCurriculumForClass (called with the STUDENT's id — the educator's
@@ -122,10 +119,8 @@ export async function getStudentClassProgress(
   const scope: EnrollmentAccess =
     (enrollmentRes.data as { access_scope: EnrollmentAccess } | null)?.access_scope ?? "scoped";
 
-  /* Grant sets for a scoped enrollment (empty for full — everything is accessible then). */
-  const grantedTopics = new Set<string>();
-  const grantedSubtopics = new Set<string>();
-  const grantedVideos = new Set<string>();
+  /* Grant sets for a scoped enrollment (unused for full — everything is accessible then). */
+  const grants = emptyGrants();
   if (scope === "scoped") {
     const { data: holders } = await supabase
       .from("class_pass_holders")
@@ -138,95 +133,46 @@ export async function getStudentClassProgress(
         .from("class_pass_items")
         .select("id, pass_id, topic_id, subtopic_id, video_id, resource_id, created_at")
         .in("pass_id", passIds);
-      for (const item of (items ?? []) as ClassPassItem[]) {
-        if (item.topic_id) grantedTopics.add(item.topic_id);
-        else if (item.subtopic_id) grantedSubtopics.add(item.subtopic_id);
-        else if (item.video_id) grantedVideos.add(item.video_id);
-      }
+      addPassItems(grants, (items ?? []) as ClassPassItem[]);
     }
   }
 
-  /* Every placement context a video has in THIS class — a library video can be placed in several
-     nodes. Accessibility must consider ALL of them, matching internal.video_visible_in_class's
-     "accessible if ANY placement is granted" rule; keying off only the first-occurrence placement
-     would wrongly grey a video granted via a different node's pass. */
-  const placementContexts = new Map<string, Array<{ topic_id: string; subtopic_id: string | null }>>();
-  const recordContext = (videoId: string, topicId: string, subtopicId: string | null) => {
-    const existing = placementContexts.get(videoId);
-    if (existing) existing.push({ topic_id: topicId, subtopic_id: subtopicId });
-    else placementContexts.set(videoId, [{ topic_id: topicId, subtopic_id: subtopicId }]);
-  };
+  /* Every placement context a video has in THIS class — accessibility must consider ALL of them
+     (internal.video_visible_in_class's "accessible if ANY placement is granted"). */
+  const placementContexts = collectPlacementContexts(curriculum);
 
   /* Flatten the curriculum into reading order, deduping a video placed more than once in the
-     class (first occurrence wins) so nothing is double-counted in the display. Every placement is
-     still recorded above so accessibility sees the full picture. */
+     class (first occurrence wins) so nothing is double-counted in the display. */
   interface SkeletonVideo {
     video_id: string;
     title: string;
     duration_seconds: number;
-    topic_id: string;
-    subtopic_id: string | null;
   }
   const seen = new Set<string>();
   const topicSkeletons: Array<{ topic_id: string; title: string; videos: SkeletonVideo[] }> = [];
   for (const topic of curriculum) {
     const videos: SkeletonVideo[] = [];
-    for (const video of topic.videos) {
-      recordContext(video.id, topic.id, null);
-      if (seen.has(video.id)) continue;
+    const take = (video: { id: string; title: string; duration: string | null }) => {
+      if (seen.has(video.id)) return;
       seen.add(video.id);
-      videos.push({
-        video_id: video.id,
-        title: video.title,
-        duration_seconds: intervalToSeconds(video.duration),
-        topic_id: topic.id,
-        subtopic_id: null,
-      });
-    }
+      videos.push({ video_id: video.id, title: video.title, duration_seconds: intervalToSeconds(video.duration) });
+    };
+    for (const video of topic.videos) take(video);
     for (const subtopic of topic.subtopics) {
-      for (const video of subtopic.videos) {
-        recordContext(video.id, topic.id, subtopic.id);
-        if (seen.has(video.id)) continue;
-        seen.add(video.id);
-        videos.push({
-          video_id: video.id,
-          title: video.title,
-          duration_seconds: intervalToSeconds(video.duration),
-          topic_id: topic.id,
-          subtopic_id: subtopic.id,
-        });
-      }
+      for (const video of subtopic.videos) take(video);
     }
     if (videos.length > 0) {
       topicSkeletons.push({ topic_id: topic.id, title: topic.title, videos });
     }
   }
 
-  /* A scoped video is accessible if ANY of its placements is granted: the placement's topic (a
-     topic grant covers its topic-level placements AND every subtopic under it — ctx.topic_id is the
-     parent topic for subtopic placements too), its exact subtopic, or a direct video grant. */
-  const isAccessible = (videoId: string): boolean => {
-    if (scope === "full") return true;
-    if (grantedVideos.has(videoId)) return true;
-    const contexts = placementContexts.get(videoId) ?? [];
-    return contexts.some(
-      (ctx) =>
-        grantedTopics.has(ctx.topic_id) ||
-        (ctx.subtopic_id !== null && grantedSubtopics.has(ctx.subtopic_id)),
-    );
-  };
+  const isAccessible = (videoId: string): boolean =>
+    isVideoAccessible(scope, grants, placementContexts.get(videoId), videoId);
 
   const videoIds = topicSkeletons.flatMap((t) => t.videos.map((v) => v.video_id));
   const progressMap = new Map<string, ProgressRow>();
-  if (videoIds.length > 0) {
-    const { data: progressRaw } = await supabase
-      .from("user_video_progress")
-      .select("video_id, is_completed, completed_at, total_watch_time, last_position, created_at, updated_at")
-      .eq("user_id", studentId)
-      .in("video_id", videoIds);
-    for (const row of (progressRaw ?? []) as ProgressRow[]) {
-      progressMap.set(row.video_id, row);
-    }
+  for (const row of await fetchProgressRows(supabase, [studentId], videoIds)) {
+    progressMap.set(row.video_id, row);
   }
 
   let firstActivityAt: string | null = null;
