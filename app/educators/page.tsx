@@ -6,12 +6,17 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { EducatorCard } from "@/components/educators/educator-card";
 import { listPublishedEducators } from "@/lib/queries/educators-directory";
+import { publicPageMetadata } from "@/lib/seo/page-metadata";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Browse educators | VOETutor",
-  description:
-    "The Vault of Excellence — browse every vetted IB educator on VOETutor. Filter by subject and find your tutor.",
+  title: "Browse educators",
+  ...publicPageMetadata({
+    title: "Browse educators",
+    description:
+      "The Vault of Excellence — browse every vetted IB educator on VOETutor. Filter by subject and find your tutor.",
+    path: "/educators",
+  }),
 };
 
 const SUBJECTS = ["Maths", "Physics", "Chemistry", "Biology", "Economics", "English"] as const;

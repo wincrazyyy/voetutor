@@ -15,6 +15,7 @@ import { ProfileHeader } from "@/components/profile/public/profile-header";
 import { ReviewsSection } from "@/components/profile/public/reviews-section";
 import { ProfileDoc } from "@/components/profile/render/profile-doc";
 import { imageAllowed } from "@/components/profile/render/photos";
+import { publicPageMetadata } from "@/lib/seo/page-metadata";
 import { getDisplayName } from "@/lib/utils/format";
 import type { PublicEducatorProfile } from "@/lib/types/database";
 
@@ -60,15 +61,18 @@ async function loadProfile(
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { educatorId } = await params;
   const published = await getPublicEducatorProfile(educatorId);
-  if (!published) return { title: "Educator profile | VOETutor" };
+  if (!published) return { title: "Educator profile" };
   const name = getDisplayName(published.first_name, published.last_name, published.display_name);
-  const title = published.role_label ? `${name} — ${published.role_label} | VOETutor` : `${name} | VOETutor`;
+  const title = published.role_label ? `${name} — ${published.role_label}` : name;
   const description = published.headline ?? `${name} on VOETutor.`;
-  const images =
+  const image =
     published.avatar_url && imageAllowed(published.avatar_url, published.educator_id)
-      ? [published.avatar_url]
+      ? published.avatar_url
       : undefined;
-  return { title, description, openGraph: { title, description, images } };
+  return {
+    title,
+    ...publicPageMetadata({ title, description, path: `/educators/${published.educator_id}`, image }),
+  };
 }
 
 export default async function EducatorPublicProfilePage({ params }: PageProps) {

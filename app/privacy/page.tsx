@@ -3,11 +3,16 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { SUPPORT_EMAIL } from "@/lib/config/contact";
+import { publicPageMetadata } from "@/lib/seo/page-metadata";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — VOETutor",
-  description:
-    "How VOETutor collects, uses, stores, and shares your personal data across our video-tutoring platform.",
+  title: "Privacy Policy",
+  ...publicPageMetadata({
+    title: "Privacy Policy",
+    description:
+      "How VOETutor collects, uses, stores, and shares your personal data across our video-tutoring platform.",
+    path: "/privacy",
+  }),
 };
 
 const LAST_UPDATED = "28 September 2026";

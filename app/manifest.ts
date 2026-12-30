@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 
 import { SITE_DESCRIPTION } from "@/lib/config/site";
 
+export const dynamic = "force-dynamic";
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "VOETutor — Vault of Excellence",

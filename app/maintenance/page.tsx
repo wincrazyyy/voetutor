@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { MaintenanceScreen } from "@/components/auth/maintenance-screen";
 
 export const metadata: Metadata = {
-  title: "VOETutor — Maintenance",
+  title: "Maintenance",
   robots: { index: false, follow: false },
 };
 

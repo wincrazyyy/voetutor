@@ -3,11 +3,16 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { SUPPORT_EMAIL } from "@/lib/config/contact";
+import { publicPageMetadata } from "@/lib/seo/page-metadata";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — VOETutor",
-  description:
-    "The terms governing your use of VOETutor, our premium video-tutoring platform for IB students and educators.",
+  title: "Terms of Service",
+  ...publicPageMetadata({
+    title: "Terms of Service",
+    description:
+      "The terms governing your use of VOETutor, our premium video-tutoring platform for IB students and educators.",
+    path: "/terms",
+  }),
 };
 
 const LAST_UPDATED = "28 September 2026";

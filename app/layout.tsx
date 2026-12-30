@@ -5,6 +5,15 @@ import "./globals.css";
 import { NavProgress } from "@/components/layout/nav-progress";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/config/site";
 
+/**
+ * Nothing under the root layout may be prerendered. In December 2026 the edge began answering the
+ * prerendered login page with a stored, empty 304 (VOE-13). How it came to store one is not established,
+ * but only a prerendered page carries the ETag that makes a 304 possible: a page rendered per request
+ * cannot be answered that way. This one setting reaches every page and the not-found page. Metadata
+ * routes (robots, sitemap, manifest) have no layout, so each of them repeats it.
+ */
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -17,13 +26,11 @@ export const metadata: Metadata = {
   authors: [{ name: SITE_NAME }],
   creator: SITE_NAME,
   category: "education",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    url: "/",
     locale: "en_US",
   },
   twitter: {

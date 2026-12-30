@@ -13,6 +13,9 @@ const SET_PASSWORD_PATH = "/onboarding/set-password";
    while MAINTENANCE_MODE is on. */
 const MAINTENANCE_PATH = "/maintenance";
 
+/* What crawlers and browsers fetch with no session. Always served, in maintenance mode too. */
+const PUBLIC_METADATA_PATHS = new Set<string>(["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"]);
+
 /* Only the public marketplace surfaces under /educators are anon-reachable: the directory itself and a
    per-educator public profile (one segment). Admin educator management lives under /admin/educators/*
    (auth-gated by being outside this allowlist + the /admin layout's admin check), so this single-segment
@@ -23,6 +26,8 @@ function isPublicEducatorPath(path: string): boolean {
 
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (PUBLIC_METADATA_PATHS.has(path)) return NextResponse.next({ request });
+
   const maintenance = process.env.MAINTENANCE_MODE === "true";
   const bypassToken = process.env.MAINTENANCE_BYPASS_TOKEN;
 

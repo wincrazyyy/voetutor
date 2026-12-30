@@ -4,15 +4,22 @@ import { ArrowRight, KeyRound, MailX } from "lucide-react";
 
 import { getClassInvitePreview } from "@/lib/queries/class-invites";
 import { createClient } from "@/lib/supabase/server";
+import { shareMetadata } from "@/lib/seo/page-metadata";
 import { VoeWordmark } from "@/components/brand/vault-mark";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InviteJoinButton } from "@/components/classes/invite-join-button";
 import type { ClassInvitePreviewReason } from "@/lib/types/database";
 
+const INVITE_TITLE = "Class invite";
+const INVITE_DESCRIPTION = "You have been invited to join a class on VOETutor.";
+
+/* The share card names the homepage, never this URL: the address holds the single-use token. */
 export const metadata: Metadata = {
-  title: "Class invite | VOETutor",
-  description: "You have been invited to join a class on VOETutor.",
+  title: INVITE_TITLE,
+  description: INVITE_DESCRIPTION,
+  robots: { index: false, follow: false },
+  ...shareMetadata({ title: INVITE_TITLE, description: INVITE_DESCRIPTION, path: "/" }),
 };
 
 const UNREDEEMABLE_COPY: Record<Exclude<ClassInvitePreviewReason, "valid">, string> = {

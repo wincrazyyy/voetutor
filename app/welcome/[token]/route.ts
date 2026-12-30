@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isLinkPreviewBot } from "@/lib/seo/link-preview-bots";
+import { setupLinkPreviewResponse } from "@/lib/seo/setup-link-preview";
 import { SEVEN_DAYS_MS } from "@/lib/utils/link-expiry";
 import type { StudentSetupToken } from "@/lib/types/database";
 
@@ -17,8 +19,11 @@ import type { StudentSetupToken } from "@/lib/types/database";
  * the OTP, establishes the session, and lands the student on /onboarding/set-password.
  * Because the recovery link is generated at click time its ~1h expiry never matters, and the
  * durable token stays re-clickable for a student who bails mid-flow (consumed_at NULL, flag
- * TRUE, age within 7 days). Link-preview/prefetch bots hitting this URL merely mint throwaway
- * recovery links (harmless — real single-use is the flag plus the consumed_at hard-consume).
+ * TRUE, age within 7 days). Known link-preview fetchers get one fixed preview document before the
+ * token is even read: same bytes for any token, nothing looked up, nothing minted. `?continue=1`
+ * skips only that check, for a person whose browser was mistaken for a fetcher. An unknown bot takes
+ * the normal path and merely mints a throwaway recovery link (harmless — real single-use is the flag
+ * plus the consumed_at hard-consume).
  * Never logs the token or the recovery hash; all failure modes collapse to one generic
  * redirect so the route is not an existence oracle beyond the secret.
  */
@@ -26,6 +31,11 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> },
 ) {
+  const continued = request.nextUrl.searchParams.get("continue") === "1";
+  if (!continued && isLinkPreviewBot(request.headers.get("user-agent"))) {
+    return setupLinkPreviewResponse();
+  }
+
   const { token } = await params;
   const origin = new URL(request.url).origin;
   const invalid = () => NextResponse.redirect(new URL("/auth/login?setup=invalid", origin));
