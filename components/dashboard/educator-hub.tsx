@@ -22,8 +22,10 @@ import { Badge } from "@/components/ui/badge";
  * The educator's home, rendered at /dashboard (the role-resolved home) for educators and admins.
  * Premium tutors get the teaching hub (stats + classes); basic tutors get the profile/reviews hub.
  * Callers (the /dashboard page) have already gated to an educator/admin, so this self-resolves access.
+ * `notice` renders above the premium hub's heading; it carries admin-only content, so only the admin
+ * branch of /dashboard may pass it.
  */
-export async function EducatorHub() {
+export async function EducatorHub({ notice }: { notice?: React.ReactNode } = {}) {
   const access = await getEducatorAccess();
   if (!access.profile) return null;
   const { profile, isPremium } = access;
@@ -40,6 +42,7 @@ export async function EducatorHub() {
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full space-y-8">
       <div>
+        {notice}
         <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome back, {firstName}!</h1>
         <p className="text-muted-foreground">Manage your classes, post announcements, and track student engagement.</p>
       </div>

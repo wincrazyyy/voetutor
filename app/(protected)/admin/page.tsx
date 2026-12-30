@@ -1,12 +1,20 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, BookOpen, Flag, GraduationCap, ShieldCheck, UserCheck, Users } from "lucide-react";
 
 import { getPendingEducatorCount } from "@/lib/queries/educator-approvals";
 import { getPendingReportCount } from "@/lib/queries/class-reports";
+import { getCurrentProfile } from "@/lib/queries/profile";
+import { StorageUsageCard, StorageUsageCardSkeleton } from "@/components/admin/storage-usage-card";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 export default async function AdminHubPage() {
+  const profile = await getCurrentProfile();
+  if (!profile) redirect("/auth/login");
+  if (profile.role !== "admin") redirect("/dashboard");
+
   const [pendingCount, reportCount] = await Promise.all([
     getPendingEducatorCount(),
     getPendingReportCount(),
@@ -61,6 +69,10 @@ export default async function AdminHubPage() {
           </Link>
         </Card>
       </div>
+
+      <Suspense fallback={<StorageUsageCardSkeleton />}>
+        <StorageUsageCard showDetailsLink />
+      </Suspense>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Link href="/admin/educators">

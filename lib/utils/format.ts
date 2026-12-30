@@ -50,6 +50,12 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+/** Video storage as whole minutes with thousands separators: "1,234 min", "< 1 min". Never hours. */
+export function formatStorageMinutes(minutes: number): string {
+  if (minutes > 0 && minutes < 1) return "< 1 min";
+  return `${Math.round(minutes).toLocaleString("en-US")} min`;
+}
+
 export function intervalToSeconds(interval: string | null): number {
   if (!interval) return 0;
   const match = interval.match(/(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/);

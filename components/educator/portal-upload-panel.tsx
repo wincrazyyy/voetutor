@@ -82,7 +82,7 @@ function UploadRow({
       {job.status === "queued" && <p className="text-[11px] text-muted-foreground">Queued</p>}
       {job.status === "success" && <p className="text-[11px] text-primary">Uploaded — processing</p>}
       {job.status === "error" && job.error && (
-        <p className="text-[11px] text-destructive break-words sm:truncate">{job.error}</p>
+        <p className="text-[11px] text-destructive break-words">{job.error}</p>
       )}
     </div>
   );

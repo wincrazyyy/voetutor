@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { getCurrentProfile } from "@/lib/queries/profile";
@@ -13,6 +14,7 @@ import { MarkAnnouncementsRead } from "@/components/announcements/mark-announcem
 import { TableRefresh } from "@/components/realtime/table-refresh";
 import { EnrolledClassesList } from "@/components/dashboard/enrolled-classes-list";
 import { EducatorHub } from "@/components/dashboard/educator-hub";
+import { StorageDashboardNotice } from "@/components/admin/storage-dashboard-notice";
 import { ClassInvitationsCard } from "@/components/dashboard/class-invitations-card";
 import { getMyClassInvitations } from "@/lib/queries/class-invites";
 
@@ -23,7 +25,17 @@ export default async function DashboardHubPage() {
   /* Role-resolved home: /dashboard is ALWAYS the educator or student dashboard, never the admin console.
      An admin is an educator with extra privileges, so they get the same EducatorHub here; the separate
      /admin console is reachable from the sidebar. Students get the learning dashboard below. */
-  if (profile.role === "admin") return <EducatorHub />;
+  if (profile.role === "admin") {
+    return (
+      <EducatorHub
+        notice={
+          <Suspense fallback={null}>
+            <StorageDashboardNotice />
+          </Suspense>
+        }
+      />
+    );
+  }
   if (profile.role === "educator") {
     if (!profile.is_approved) redirect("/pending");
     return <EducatorHub />;

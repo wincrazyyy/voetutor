@@ -6,14 +6,18 @@ import "server-only";
  */
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
+const STORAGE_USAGE_TIMEOUT_MS = 3000;
 
 export class CloudflareApiError extends Error {
   readonly status: number;
+  /** Set when an upload was refused because the account's video storage has no room for it. */
+  readonly reason?: "storage_full";
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, reason?: "storage_full") {
     super(message);
     this.name = "CloudflareApiError";
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -57,6 +61,30 @@ function buildUploadMetadata(entries: Record<string, string | boolean>): string 
     .join(",");
 }
 
+/** The numeric `errors[].code` values of a Cloudflare error body; empty when it isn't that shape. */
+function errorCodes(body: string): number[] {
+  try {
+    const errors: unknown = (JSON.parse(body) as { errors?: unknown } | null)?.errors;
+    if (!Array.isArray(errors)) return [];
+    return errors
+      .map((error: { code?: unknown } | null) => error?.code)
+      .filter((code): code is number => typeof code === "number");
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether a refused upload creation means storage is full. Cloudflare applies its limits when the upload
+ * URL is created and answers 413 or 429 with details in the body, but documents no storage-specific code:
+ * https://developers.cloudflare.com/stream/faq/#is-there-a-limit-to-the-amount-of-videos-i-can-upload
+ * Oversized files are rejected before this call, so a 413 is read as storage. A 429 can also mean too
+ * many videos encoding or too many requests, so it counts only when the body mentions storage.
+ */
+function isStorageFull(status: number, body: string): boolean {
+  return status === 413 || (status === 429 && /storage/i.test(body));
+}
+
 /**
  * Mints a one-time, resumable (tus) upload URL. The browser uploads
  * straight to this URL, so the API token never leaves the server. The
@@ -90,9 +118,16 @@ export async function createTusUpload(params: {
 
   if (response.status !== 201) {
     const detail = await response.text().catch(() => "");
+    if (response.status === 413 || response.status === 429) {
+      console.error("[stream-upload] creation refused:", {
+        status: response.status,
+        codes: errorCodes(detail),
+      });
+    }
     throw new CloudflareApiError(
       `Direct upload creation failed (${response.status}). ${detail}`.trim(),
       response.status,
+      isStorageFull(response.status, detail) ? "storage_full" : undefined,
     );
   }
 
@@ -128,6 +163,54 @@ export async function deleteVideo(uid: string): Promise<void> {
   if (!response.ok && response.status !== 404) {
     throw new CloudflareApiError(`Failed to delete video ${uid} (${response.status}).`, response.status);
   }
+}
+
+export interface StreamStorageUsage {
+  /** Fractional minutes. */
+  usedMinutes: number;
+  /** Null when Cloudflare omits it. Can be 0, which callers must not divide by. */
+  limitMinutes: number | null;
+  videoCount: number | null;
+}
+
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Reads the account's site-wide Stream storage, in minutes of video. Call it only behind an admin check
+ * (see lib/queries/storage-usage.ts). Every result field is documented as optional, so a response without
+ * the used minutes is an error, never a zero.
+ * https://developers.cloudflare.com/api/resources/stream/subresources/videos/methods/storage_usage/
+ */
+export async function getStorageUsage(): Promise<StreamStorageUsage> {
+  const url = `${API_BASE}/accounts/${accountId()}/stream/storage-usage`;
+  const headers = { Authorization: `Bearer ${apiToken()}` };
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(STORAGE_USAGE_TIMEOUT_MS),
+    });
+  } catch {
+    throw new CloudflareApiError("Storage usage request timed out or could not connect.", 504);
+  }
+
+  const json = await response.json().catch(() => null);
+  if (!response.ok || !json?.success) {
+    throw new CloudflareApiError(`Failed to fetch storage usage (${response.status}).`, response.status);
+  }
+  const usedMinutes = finiteOrNull(json.result?.totalStorageMinutes);
+  if (usedMinutes === null) {
+    throw new CloudflareApiError("Storage usage response was missing the used minutes.", 502);
+  }
+  return {
+    usedMinutes,
+    limitMinutes: finiteOrNull(json.result?.totalStorageMinutesLimit),
+    videoCount: finiteOrNull(json.result?.videoCount),
+  };
 }
 
 /** Runs a query against the Cloudflare GraphQL Analytics API. */

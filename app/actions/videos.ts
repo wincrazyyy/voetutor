@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/queries/profile";
 import { getEducatorAccess } from "@/lib/tiers/gate";
-import { createTusUpload, deleteVideo } from "@/lib/cloudflare/client";
+import { CloudflareApiError, createTusUpload, deleteVideo } from "@/lib/cloudflare/client";
+import { UPLOAD_RESERVATION_SECONDS } from "@/lib/config/storage";
 import {
   type PlacementParent,
   parentColumns,
@@ -17,7 +18,6 @@ import {
 } from "@/lib/curriculum/placements";
 
 const MAX_FILE_BYTES = 30 * 1024 * 1024 * 1024;
-const MAX_DURATION_SECONDS = 4 * 60 * 60;
 
 export interface CreateVideoUploadState {
   error?: string;
@@ -110,10 +110,15 @@ export async function createVideoUploadAction(input: {
     upload = await createTusUpload({
       uploadLength: fileSizeBytes,
       name: title,
-      maxDurationSeconds: MAX_DURATION_SECONDS,
+      maxDurationSeconds: UPLOAD_RESERVATION_SECONDS,
       allowedOrigins: allowedOrigins.length ? allowedOrigins : undefined,
     });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof CloudflareApiError && cause.reason === "storage_full") {
+      return {
+        error: "There isn't enough video storage left to start this upload. Please contact support.",
+      };
+    }
     return { error: "Could not start the upload. Please try again." };
   }
 
