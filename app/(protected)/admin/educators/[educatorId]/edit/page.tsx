@@ -29,10 +29,10 @@ export default async function AdminEditEducatorProfilePage({
   return (
     <div className="flex flex-col">
       <div className="mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6">
-        <Link href="/admin/educators">
+        <Link href={`/admin/educators/${educatorId}`}>
           <Button variant="ghost" size="sm" className="-ml-2 gap-2 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
-            Back to educators
+            Back to Manage Educator
           </Button>
         </Link>
       </div>

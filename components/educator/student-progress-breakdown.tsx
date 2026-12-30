@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { formatWatchTime, relativeTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import type { StudentClassProgress } from "@/lib/queries/student-insights";
 
 /** Fixed locale + UTC so server and client render the same string (no hydration mismatch). */
@@ -44,10 +45,14 @@ export function StudentProgressBreakdown({
   progress,
   classAverage,
   classId,
+  studentId,
+  trail,
 }: {
   progress: StudentClassProgress;
   classAverage: number;
   classId: string;
+  studentId: string;
+  trail: BackTrail;
 }) {
   const coverage =
     progress.total_duration_seconds === 0
@@ -154,7 +159,11 @@ export function StudentProgressBreakdown({
                             >
                               <td className="px-5 py-2.5 font-medium">
                                 <Link
-                                  href={`/statistics/${classId}/lessons/${video.video_id}`}
+                                  href={linkWithBack(
+                                    backEntry.viewers(classId, video.video_id),
+                                    backEntry.student(studentId, classId),
+                                    trail,
+                                  )}
                                   className="hover:text-primary hover:underline underline-offset-2"
                                 >
                                   {video.title}

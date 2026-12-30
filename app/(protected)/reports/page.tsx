@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ReportActions } from "@/components/admin/report-actions";
 import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack } from "@/lib/navigation/back-trail";
 
 export default async function ReportsPage() {
   const profile = await getCurrentProfile();
@@ -60,7 +61,7 @@ export default async function ReportsPage() {
                   </div>
                   {r.class && (
                     <Link
-                      href={`/class/${r.class.id}/edit`}
+                      href={linkWithBack(backEntry.class(r.class.id), backEntry.reports())}
                       className="relative inline-flex w-fit items-center gap-1 text-xs text-muted-foreground after:absolute after:-inset-3 after:content-[''] hover:text-foreground"
                     >
                       View class

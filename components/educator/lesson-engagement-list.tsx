@@ -6,6 +6,7 @@ import { ChevronRight, PlayCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { formatWatchTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import { CurriculumSearchInput } from "@/components/classes/curriculum-item-row";
 import { EngagementBar } from "@/components/educator/lesson-status";
 import type { LessonEngagementSummary } from "@/lib/queries/class-engagement";
@@ -38,10 +39,12 @@ export function LessonEngagementList({
   classId,
   lessons,
   rosterSize,
+  trail,
 }: {
   classId: string;
   lessons: LessonEngagementSummary[];
   rosterSize: number;
+  trail: BackTrail;
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("course");
@@ -130,6 +133,7 @@ export function LessonEngagementList({
                     lesson={lesson}
                     rosterSize={rosterSize}
                     showTopic={sort !== "course"}
+                    trail={trail}
                   />
                 </li>
               ))}
@@ -146,11 +150,13 @@ function LessonRow({
   lesson,
   rosterSize,
   showTopic,
+  trail,
 }: {
   classId: string;
   lesson: LessonEngagementSummary;
   rosterSize: number;
   showTopic: boolean;
+  trail: BackTrail;
 }) {
   const place = showTopic
     ? [lesson.topic_title, lesson.subtopic_title].filter(Boolean).join(" › ")
@@ -159,7 +165,7 @@ function LessonRow({
 
   return (
     <Link
-      href={`/statistics/${classId}/lessons/${lesson.video_id}`}
+      href={linkWithBack(backEntry.viewers(classId, lesson.video_id), backEntry.stats(classId), trail)}
       className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none sm:px-5"
     >
       <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 self-start text-muted-foreground transition-colors group-hover:text-primary sm:mt-0 sm:self-center" />

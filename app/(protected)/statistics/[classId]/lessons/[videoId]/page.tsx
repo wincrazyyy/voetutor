@@ -8,6 +8,14 @@ import { getLessonViewers, type LessonRef } from "@/lib/queries/class-engagement
 import { getClassStudentWhatsApp } from "@/lib/queries/student-contacts";
 import { SITE_URL } from "@/lib/config/site";
 import { formatWatchTime } from "@/lib/utils/format";
+import {
+  backEntry,
+  hrefWithTrail,
+  parseBackTrail,
+  resolveBack,
+  type BackParam,
+  type BackTrail,
+} from "@/lib/navigation/back-trail";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +39,10 @@ const NOT_READY_LABEL: Record<string, string> = {
  */
 export default async function LessonViewersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ classId: string; videoId: string }>;
+  searchParams: Promise<{ back?: BackParam }>;
 }) {
   const { classId, videoId } = await params;
   const profile = await getCurrentProfile();
@@ -56,18 +66,20 @@ export default async function LessonViewersPage({
     .slice(1)
     .map((p) => [p.topic_title, p.subtopic_title].filter(Boolean).join(" › "));
   const notReady = NOT_READY_LABEL[lesson.status];
+  const trail = parseBackTrail((await searchParams).back);
+  const back = resolveBack(trail, { href: `/statistics/${classId}`, label: "All lessons" });
 
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-5xl mx-auto w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href={`/statistics/${classId}`}>
+        <Link href={back.href}>
           <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground -ml-2">
             <ArrowLeft className="w-4 h-4" />
-            All lessons
+            {back.label}
           </Button>
         </Link>
         <nav aria-label="Lesson pager" className="flex items-center gap-1">
-          <PagerLink classId={classId} lesson={previous} direction="previous" />
+          <PagerLink classId={classId} lesson={previous} direction="previous" trail={trail} />
           <span className="px-2 text-sm tabular-nums text-muted-foreground">
             <span className="sr-only">Lesson </span>
             {lesson.position}
@@ -75,7 +87,7 @@ export default async function LessonViewersPage({
             <span className="sm:hidden"> / </span>
             {total_lessons}
           </span>
-          <PagerLink classId={classId} lesson={next} direction="next" />
+          <PagerLink classId={classId} lesson={next} direction="next" trail={trail} />
         </nav>
       </div>
 
@@ -177,6 +189,8 @@ export default async function LessonViewersPage({
         </div>
         <LessonViewersList
           classId={classId}
+          videoId={lesson.video_id}
+          trail={trail}
           durationSeconds={lesson.duration_seconds}
           viewers={viewers}
           whatsapp={Object.fromEntries(contacts)}
@@ -207,10 +221,12 @@ function PagerLink({
   classId,
   lesson,
   direction,
+  trail,
 }: {
   classId: string;
   lesson: LessonRef | null;
   direction: "previous" | "next";
+  trail: BackTrail;
 }) {
   const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
   const label = direction === "previous" ? "Previous lesson" : "Next lesson";
@@ -223,7 +239,11 @@ function PagerLink({
   }
   return (
     <Button asChild variant="outline" size="icon">
-      <Link href={`/statistics/${classId}/lessons/${lesson.video_id}`} aria-label={`${label}: ${lesson.title}`} title={lesson.title}>
+      <Link
+        href={hrefWithTrail(backEntry.viewers(classId, lesson.video_id), trail)}
+        aria-label={`${label}: ${lesson.title}`}
+        title={lesson.title}
+      >
         <Icon className="h-4 w-4" />
       </Link>
     </Button>

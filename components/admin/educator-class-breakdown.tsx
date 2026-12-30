@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatPrice, formatWatchTotal, relativeTime } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { backEntry, linkWithBack } from "@/lib/navigation/back-trail";
 import type { EducatorClassWithStats } from "@/lib/queries/educator-insights";
 
 interface EducatorClassBreakdownProps {
   classes: EducatorClassWithStats[];
+  educatorId: string;
 }
 
 /**
@@ -17,7 +19,9 @@ interface EducatorClassBreakdownProps {
  * the class manage view; the row itself is NOT a link (it contains two links — nesting is
  * forbidden), and both buttons are always visible (no hover-reveal on touch).
  */
-export function EducatorClassBreakdown({ classes }: EducatorClassBreakdownProps) {
+export function EducatorClassBreakdown({ classes, educatorId }: EducatorClassBreakdownProps) {
+  const self = backEntry.adminEducator(educatorId);
+
   return (
     <Card className="border-border bg-card shadow-sm overflow-hidden">
       <div className="border-b border-border p-5">
@@ -72,13 +76,13 @@ export function EducatorClassBreakdown({ classes }: EducatorClassBreakdownProps)
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/statistics/${cls.id}`}>
+                  <Link href={linkWithBack(backEntry.stats(cls.id), self)}>
                     <BarChart3 className="h-4 w-4" />
                     Statistics
                   </Link>
                 </Button>
                 <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/class/${cls.id}`}>
+                  <Link href={linkWithBack(backEntry.class(cls.id), self)}>
                     <BookOpen className="h-4 w-4" />
                     Manage class
                   </Link>

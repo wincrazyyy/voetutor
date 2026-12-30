@@ -12,6 +12,7 @@ import {
 import { getClassInvites } from "@/lib/queries/class-invites";
 import { getClassPasses, getRosterAccessMap } from "@/lib/queries/class-access";
 import { getCurriculumForClass } from "@/lib/queries/curriculum";
+import { parseBackTrail, resolveBack, type BackParam } from "@/lib/navigation/back-trail";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ClassStudentsTabs } from "@/components/classes/class-students-tabs";
@@ -23,8 +24,10 @@ import type { PickerTopic } from "@/components/classes/pass-items-picker";
 
 export default async function ClassStudentsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ classId: string }>;
+  searchParams: Promise<{ back?: BackParam }>;
 }) {
   const { classId } = await params;
   const profile = await getCurrentProfile();
@@ -71,13 +74,16 @@ export default async function ClassStudentsPage({
     })),
   }));
 
+  const trail = parseBackTrail((await searchParams).back);
+  const back = resolveBack(trail, { href: `/class/${classId}`, label: "Back to Class" });
+
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-3xl mx-auto w-full space-y-6">
       <div>
-        <Link href={`/class/${classId}`}>
+        <Link href={back.href}>
           <Button variant="ghost" size="sm" className="mb-6 gap-2 text-muted-foreground hover:text-foreground -ml-2">
             <ArrowLeft className="w-4 h-4" />
-            Back to Class
+            {back.label}
           </Button>
         </Link>
 
@@ -114,6 +120,7 @@ export default async function ClassStudentsPage({
               otherClasses={educatorClasses.filter((c) => c.id !== cls.id)}
               accessMap={accessRecord}
               passes={passOptions}
+              trail={trail}
             />
           </>
         }

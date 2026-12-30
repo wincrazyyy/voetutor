@@ -9,6 +9,7 @@ import { LessonStatusLabel } from "@/components/educator/lesson-status";
 import { AccessChips } from "@/components/educator/access-chips";
 import { cn } from "@/lib/utils";
 import { formatWatchTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import type { StudentRosterRow } from "@/lib/queries/class-engagement";
 
 /**
@@ -17,7 +18,17 @@ import type { StudentRosterRow } from "@/lib/queries/class-engagement";
  * Access Pass render greyed "No access" rows — so it agrees exactly with the "By lesson" lens. Each
  * lesson title opens that lesson's viewers page; the arrow opens the student's full insight page.
  */
-export function StudentProgressList({ students, classId }: { students: StudentRosterRow[]; classId: string }) {
+export function StudentProgressList({
+  students,
+  classId,
+  trail,
+}: {
+  students: StudentRosterRow[];
+  classId: string;
+  trail: BackTrail;
+}) {
+  const self = backEntry.statsStudents(classId);
+
   if (students.length === 0) {
     return <div className="p-8 text-center text-sm text-muted-foreground">No students enrolled yet.</div>;
   }
@@ -67,7 +78,7 @@ export function StudentProgressList({ students, classId }: { students: StudentRo
               </div>
               {student.is_student && (
                 <Link
-                  href={`/students/${student.user_id}?class=${classId}`}
+                  href={linkWithBack(backEntry.student(student.user_id, classId), self, trail)}
                   className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-9"
                 >
                   <ArrowUpRight className="h-4 w-4" />
@@ -97,7 +108,7 @@ export function StudentProgressList({ students, classId }: { students: StudentRo
                     >
                       <td className="px-5 py-2.5 font-medium">
                         <Link
-                          href={`/statistics/${classId}/lessons/${lesson.video_id}`}
+                          href={linkWithBack(backEntry.viewers(classId, lesson.video_id), self, trail)}
                           className="hover:text-primary hover:underline underline-offset-2"
                         >
                           {lesson.title}

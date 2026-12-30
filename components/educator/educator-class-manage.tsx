@@ -20,14 +20,28 @@ import { AnnouncementsPanel } from "@/components/announcements/announcements-pan
 import { TableRefresh } from "@/components/realtime/table-refresh";
 import type { Class } from "@/lib/types/database";
 import { watchTotalParts } from "@/lib/utils/format";
+import { backEntry, linkWithBack, resolveBack, type BackTrail } from "@/lib/navigation/back-trail";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EducatorCurriculumOverview } from "@/components/educator/educator-curriculum-overview";
 
 /** The educator/admin management view of a class. Rendered by /class/[id] for the owner/admin. */
-export async function EducatorClassManage({ cls, userId }: { cls: Class; userId: string }) {
+export async function EducatorClassManage({
+  cls,
+  userId,
+  trail,
+}: {
+  cls: Class;
+  userId: string;
+  /** Where the viewer came from; drives the back button only. */
+  trail: BackTrail;
+}) {
   const classId = cls.id;
+  const self = backEntry.class(classId);
+  const back = resolveBack(trail, { href: "/dashboard", label: "Back to Dashboard" });
+  const studentsHref = linkWithBack(backEntry.roster(classId), self, trail);
+  const statsHref = linkWithBack(backEntry.stats(classId), self, trail);
 
   /* The stats read reuses the board's curriculum fetch (a pending promise overlaps it) and also yields
      the board's per-lesson "who watched" counts; it degrades to zeros + hidden chips on failure rather
@@ -50,10 +64,10 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
         subscriptions={[{ table: "announcements", filter: `class_id=eq.${classId}` }]}
       />
       <div>
-        <Link href="/dashboard">
+        <Link href={back.href}>
           <Button variant="ghost" size="sm" className="mb-6 gap-2 text-muted-foreground hover:text-foreground -ml-2">
             <ArrowLeft className="w-4 h-4" />
-            Back to Dashboard
+            {back.label}
           </Button>
         </Link>
 
@@ -71,7 +85,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
             <p className="text-muted-foreground">Manage curriculum, post announcements, and track engagement.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
-            <Link href={`/class/${classId}/students`} className="w-full sm:w-auto">
+            <Link href={studentsHref} className="w-full sm:w-auto">
               <Button variant="outline" className="w-full gap-2 sm:w-auto">
                 <Users className="w-4 h-4" />
                 Manage Students
@@ -94,7 +108,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Link href={`/class/${classId}/students`}>
+        <Link href={studentsHref}>
           <Card className="p-5 border-border bg-card shadow-sm transition-colors hover:border-primary/40">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Students</span>
@@ -103,7 +117,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
             <div className="text-2xl font-black">{stats.total_students}</div>
           </Card>
         </Link>
-        <Link href={`/statistics/${classId}`}>
+        <Link href={statsHref}>
           <Card className="p-5 border-border bg-card shadow-sm transition-colors hover:border-primary/40">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Avg Completion</span>
@@ -112,7 +126,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
             <div className="text-2xl font-black">{stats.average_completion_rate}%</div>
           </Card>
         </Link>
-        <Link href={`/statistics/${classId}`}>
+        <Link href={statsHref}>
           <Card className="p-5 border-border bg-card shadow-sm transition-colors hover:border-primary/40">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Watch</span>
@@ -143,6 +157,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
             libraryVideos={libraryVideos}
             libraryNotes={libraryNotes}
             lessonCounts={stats.lesson_counts}
+            trail={trail}
           />
         </div>
 
@@ -178,7 +193,7 @@ export async function EducatorClassManage({ cls, userId }: { cls: Class; userId:
               See who watched each lesson and what each student watched — or tap a lesson&apos;s
               count on the curriculum to jump straight to its viewers.
             </p>
-            <Link href={`/statistics/${classId}`} className="w-full">
+            <Link href={statsHref} className="w-full">
               <Button variant="outline" className="w-full justify-between group">
                 View Stats
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

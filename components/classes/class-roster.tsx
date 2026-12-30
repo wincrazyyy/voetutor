@@ -17,6 +17,7 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { ConfirmDeleteButton } from "@/components/shared/buttons/confirm-delete-button";
 import { getDisplayName } from "@/lib/utils/format";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import { moveStudentAction, removeStudentAction } from "@/app/actions/class-roster";
 import { StudentAccessEditor, type StudentAccessVM } from "@/components/classes/student-access-editor";
 
@@ -48,6 +49,7 @@ export function ClassRoster({
   otherClasses,
   accessMap = {},
   passes = [],
+  trail,
 }: {
   classId: string;
   roster: RosterStudentVM[];
@@ -56,6 +58,7 @@ export function ClassRoster({
   accessMap?: Record<string, StudentAccessVM>;
   /** The class's Access Passes, for the per-student access editor. */
   passes?: Array<{ id: string; name: string }>;
+  trail: BackTrail;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -138,7 +141,7 @@ export function ClassRoster({
                 className="flex flex-col gap-3 border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
               >
                 <Link
-                  href={`/students/${student.id}?class=${classId}`}
+                  href={linkWithBack(backEntry.student(student.id, classId), backEntry.roster(classId), trail)}
                   className="group flex min-w-0 items-center gap-3"
                 >
                   <UserAvatar

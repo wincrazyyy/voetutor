@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { DeleteClassButton } from "@/components/classes/delete-class-button";
 import { ClassSearchBar, type ClassSearchField } from "@/components/classes/class-search-bar";
 import { formatPrice, getDisplayName, relativeTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack } from "@/lib/navigation/back-trail";
 import type { AdminClassRow } from "@/lib/queries/admin-classes";
 
 interface AdminClassesListProps {
@@ -69,7 +70,7 @@ export function AdminClassesList({ classes }: AdminClassesListProps) {
                     <div className="flex items-center gap-3 mb-1 flex-wrap">
                       <h2 className="text-lg font-bold truncate">
                         <Link
-                          href={`/class/${c.id}`}
+                          href={linkWithBack(backEntry.class(c.id), backEntry.classes())}
                           className="rounded-sm outline-none transition-colors hover:text-primary hover:underline underline-offset-4"
                         >
                           {c.title}

@@ -21,6 +21,7 @@ import { StudentDetailHeader } from "@/components/educator/student-detail-header
 import { StudentProgressBreakdown } from "@/components/educator/student-progress-breakdown";
 import { StudentEngagementPanel } from "@/components/educator/student-engagement-panel";
 import { getDisplayName } from "@/lib/utils/format";
+import { parseBackTrail, resolveBack, type BackParam, type BackTrail } from "@/lib/navigation/back-trail";
 
 const DAY_MS = 86_400_000;
 
@@ -93,10 +94,14 @@ function ClassInsightBody({
   tab,
   isAdminView,
   educatorName,
+  studentId,
+  trail,
 }: {
   tab: StudentClassTab;
   isAdminView: boolean;
   educatorName: string | null;
+  studentId: string;
+  trail: BackTrail;
 }) {
   const studentAccess = tab.access ?? { scope: tab.detail.access_scope, passes: [] };
   const signals = deriveSignals(tab, studentAccess);
@@ -123,6 +128,8 @@ function ClassInsightBody({
         progress={tab.progress}
         classAverage={tab.stats.average_completion_rate}
         classId={tab.cls.id}
+        studentId={studentId}
+        trail={trail}
       />
 
       <StudentEngagementPanel engagement={tab.engagement} classId={tab.cls.id} />
@@ -143,7 +150,7 @@ export default async function StudentDetailPage({
   searchParams,
 }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ class?: string | string[] }>;
+  searchParams: Promise<{ class?: string | string[]; back?: BackParam }>;
 }) {
   const [{ studentId }, search] = await Promise.all([params, searchParams]);
   const profile = await getCurrentProfile();
@@ -207,14 +214,17 @@ export default async function StudentDetailPage({
     }
   }
 
+  const trail = parseBackTrail(search.back);
+  const back = resolveBack(trail, { href: "/students", label: "Back to Students" });
+
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-5xl mx-auto w-full space-y-8">
       <div>
         <div className="mb-6 flex flex-wrap items-center gap-2">
-          <Link href="/students">
+          <Link href={back.href}>
             <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground -ml-2">
               <ArrowLeft className="w-4 h-4" />
-              Back to Students
+              {back.label}
             </Button>
           </Link>
           {profile.role === "admin" && (
@@ -243,6 +253,8 @@ export default async function StudentDetailPage({
           tab={first}
           isAdminView={adminViewClassIds.has(first.cls.id)}
           educatorName={educatorNameById.get(first.cls.educator_id) ?? null}
+          studentId={studentId}
+          trail={trail}
         />
       ) : (
         <Tabs defaultValue={defaultTab}>
@@ -262,6 +274,8 @@ export default async function StudentDetailPage({
                 tab={tab}
                 isAdminView={adminViewClassIds.has(tab.cls.id)}
                 educatorName={educatorNameById.get(tab.cls.educator_id) ?? null}
+                studentId={studentId}
+                trail={trail}
               />
             </TabsContent>
           ))}

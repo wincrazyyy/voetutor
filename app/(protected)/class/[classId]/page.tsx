@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/queries/profile";
 import { getClassById } from "@/lib/queries/classes";
 import { StudentClassView } from "@/components/classes/student-class-view";
+import { parseBackTrail, type BackParam } from "@/lib/navigation/back-trail";
 import { EducatorClassManage } from "@/components/educator/educator-class-manage";
 
 /**
@@ -12,8 +13,10 @@ import { EducatorClassManage } from "@/components/educator/educator-class-manage
  */
 export default async function ClassPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ classId: string }>;
+  searchParams: Promise<{ back?: BackParam }>;
 }) {
   const { classId } = await params;
   const profile = await getCurrentProfile();
@@ -25,7 +28,8 @@ export default async function ClassPage({
   const isManager = profile.role === "admin" || cls.educator_id === profile.id;
   if (isManager) {
     if (profile.role === "educator" && !profile.is_approved) redirect("/pending");
-    return <EducatorClassManage cls={cls} userId={profile.id} />;
+    const { back } = await searchParams;
+    return <EducatorClassManage cls={cls} userId={profile.id} trail={parseBackTrail(back)} />;
   }
 
   return <StudentClassView cls={cls} userId={profile.id} />;

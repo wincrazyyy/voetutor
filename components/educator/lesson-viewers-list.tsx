@@ -12,6 +12,7 @@ import { AccessChips } from "@/components/educator/access-chips";
 import { cn } from "@/lib/utils";
 import { formatClock, formatWatchTime, relativeTime } from "@/lib/utils/format";
 import { whatsappHref } from "@/lib/utils/whatsapp";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import type { LessonStatus, LessonViewer } from "@/lib/queries/class-engagement";
 
 type Filter = "all" | LessonStatus;
@@ -93,12 +94,16 @@ function reminderHrefFor(viewer: LessonViewer, number: string | undefined, ctx: 
  */
 export function LessonViewersList({
   classId,
+  videoId,
+  trail,
   durationSeconds,
   viewers,
   whatsapp,
   reminder,
 }: {
   classId: string;
+  videoId: string;
+  trail: BackTrail;
   durationSeconds: number;
   viewers: LessonViewer[];
   /** WhatsApp number per student id (class educator / admin read); empty hides the reminder buttons. */
@@ -224,7 +229,11 @@ export function LessonViewersList({
             <li key={viewer.student_id} className="border-b border-border/50 last:border-0">
               <ViewerRow
                 viewer={viewer}
-                classId={classId}
+                studentHref={linkWithBack(
+                  backEntry.student(viewer.student_id, classId),
+                  backEntry.viewers(classId, videoId),
+                  trail,
+                )}
                 durationSeconds={durationSeconds}
                 reminderHref={reminderHrefs.get(viewer.student_id) ?? null}
                 reserveReminderSlot={reserveReminderSlot}
@@ -239,13 +248,13 @@ export function LessonViewersList({
 
 function ViewerRow({
   viewer,
-  classId,
+  studentHref,
   durationSeconds,
   reminderHref,
   reserveReminderSlot,
 }: {
   viewer: LessonViewer;
-  classId: string;
+  studentHref: string;
   durationSeconds: number;
   reminderHref: string | null;
   reserveReminderSlot: boolean;
@@ -285,7 +294,7 @@ function ViewerRow({
     <div className={cn("flex items-center", viewer.status === "no_access" && "opacity-60")}>
       {viewer.is_student ? (
         <Link
-          href={`/students/${viewer.student_id}?class=${classId}`}
+          href={studentHref}
           className={cn(rowClass, "group transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none")}
         >
           {body}

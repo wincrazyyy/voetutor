@@ -61,6 +61,7 @@ import type { LibraryNote } from "@/lib/queries/note-library";
 import type { VideoStatus } from "@/lib/types/database";
 import { formatBytes, formatShortDuration } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { backEntry, linkWithBack, type BackTrail } from "@/lib/navigation/back-trail";
 import {
   reorderNodeContentAction,
   reorderSubtopicsAction,
@@ -83,10 +84,14 @@ interface EducatorCurriculumOverviewProps {
   libraryNotes: LibraryNote[];
   /** Per-video completed/eligible counts for the "who watched" chips; null hides them (read failed). */
   lessonCounts?: Record<string, LessonCompletionCount> | null;
+  /** The class page's back trail, carried onto the viewers links. */
+  trail: BackTrail;
 }
 
 /* Read by every video row without threading the counts through the topic → subtopic → content tree. */
 const LessonCountsContext = createContext<Record<string, LessonCompletionCount> | null>(null);
+/* The same idea for the class page's back trail. */
+const BackTrailContext = createContext<BackTrail>([]);
 
 /**
  * "12/20" — how many of the students who can open this lesson have completed it; opens the lesson's
@@ -94,6 +99,7 @@ const LessonCountsContext = createContext<Record<string, LessonCompletionCount> 
  */
 function WhoWatchedChip({ classId, videoId }: { classId: string; videoId: string }) {
   const counts = useContext(LessonCountsContext);
+  const trail = useContext(BackTrailContext);
   const count = counts?.[videoId];
   if (!count) return null;
   const done = count.eligible > 0 && count.completed === count.eligible;
@@ -103,7 +109,7 @@ function WhoWatchedChip({ classId, videoId }: { classId: string; videoId: string
       : `${count.completed} of ${count.eligible} students completed — see who watched`;
   return (
     <Link
-      href={`/statistics/${classId}/lessons/${videoId}`}
+      href={linkWithBack(backEntry.viewers(classId, videoId), backEntry.class(classId), trail)}
       aria-label={label}
       title={label}
       className={cn(
@@ -770,6 +776,7 @@ export function EducatorCurriculumOverview({
   libraryVideos,
   libraryNotes,
   lessonCounts = null,
+  trail,
 }: EducatorCurriculumOverviewProps) {
   const router = useRouter();
   const [topics, setTopics] = useState<TopicWithChildren[]>(curriculum);
@@ -933,21 +940,23 @@ export function EducatorCurriculumOverview({
           >
             <Accordion type="multiple" value={openTopics} onValueChange={setOpenTopics} className="w-full flex flex-col gap-4">
               <SortableContext items={topics.map((t) => `${TID}${t.id}`)} strategy={verticalListSortingStrategy}>
-                {topics.map((topic) => (
-                  <SortableTopic
-                    key={topic.id}
-                    topic={topic}
-                    classId={classId}
-                    libraryVideos={libraryVideos}
-                    libraryNotes={libraryNotes}
-                    activeKind={activeDrag?.kind ?? null}
-                    onError={setError}
-                    isOpen={openTopics.includes(topic.id)}
-                    onToggle={(id) =>
-                      setOpenTopics((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-                    }
-                  />
-                ))}
+                <BackTrailContext.Provider value={trail}>
+                  {topics.map((topic) => (
+                    <SortableTopic
+                      key={topic.id}
+                      topic={topic}
+                      classId={classId}
+                      libraryVideos={libraryVideos}
+                      libraryNotes={libraryNotes}
+                      activeKind={activeDrag?.kind ?? null}
+                      onError={setError}
+                      isOpen={openTopics.includes(topic.id)}
+                      onToggle={(id) =>
+                        setOpenTopics((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+                      }
+                    />
+                  ))}
+                </BackTrailContext.Provider>
               </SortableContext>
             </Accordion>
             <DragOverlay>

@@ -16,6 +16,7 @@ import { RemoveAvatarButton } from "@/components/admin/remove-avatar-button";
 import { DeleteAccountButton } from "@/components/admin/delete-account-button";
 import { deleteStudentAccountAction } from "@/app/actions/educators";
 import { getDisplayName, relativeTime } from "@/lib/utils/format";
+import { backEntry, linkWithBack } from "@/lib/navigation/back-trail";
 import type { EnrollmentAccess } from "@/lib/types/database";
 
 interface EnrolledClassRow {
@@ -144,7 +145,10 @@ export default async function AdminStudentManagePage({
             {enrollments.map((enrollment) => (
               <Link
                 key={enrollment.class_id}
-                href={`/students/${studentId}?class=${enrollment.class_id}`}
+                href={linkWithBack(
+                  backEntry.student(studentId, enrollment.class_id),
+                  backEntry.adminStudent(studentId),
+                )}
                 className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/30"
               >
                 <BookOpen className="h-4 w-4 shrink-0 text-primary" />

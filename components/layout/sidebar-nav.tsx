@@ -146,7 +146,7 @@ export function SidebarNav({
       lockable: false,
       badge: pendingApplicationCount,
     },
-    { name: "Educators", href: "/admin/educators", icon: Users, lockable: false },
+    { name: "Educators", href: "/admin/educators", icon: Users, lockable: false, prefixActive: true },
     { name: "Students", href: "/admin/students", icon: GraduationCap, lockable: false, prefixActive: true },
     {
       name: "Reports",

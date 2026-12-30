@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   FolderTree,
   Clock,
-  Lock,
-  AlertTriangle,
   Users,
 } from "lucide-react";
 import {
@@ -23,9 +21,9 @@ import {
   searchCurriculum,
 } from "@/components/classes/curriculum-item-row";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Stream, type StreamPlayerApi } from "@cloudflare/stream-react";
+import type { StreamPlayerApi } from "@cloudflare/stream-react";
+import { LessonVideoFrame, isVideoPlayable } from "@/components/lessons/lesson-video-frame";
 import { useVideoProgress } from "@/components/lessons/use-video-progress";
 import { ForumLessonQA } from "@/components/forum/forum-lesson-qa";
 import type { TopicWithChildren } from "@/lib/queries/curriculum";
@@ -78,7 +76,6 @@ export function LessonPlayerClient({
   const nextVideo = currentIndex !== -1 && currentIndex < flatVideos.length - 1 ? flatVideos[currentIndex + 1] : null;
 
   const streamRef = useRef<StreamPlayerApi | undefined>(undefined);
-  const [playerReady, setPlayerReady] = useState(false);
   const { completed, recordProgress, markComplete, handleEnded } = useVideoProgress({
     userId,
     videoId: lessonId,
@@ -91,7 +88,7 @@ export function LessonPlayerClient({
     if (player) recordProgress(player.currentTime, player.duration);
   };
 
-  const isPlayable = video.status === "ready" && Boolean(signedToken);
+  const isPlayable = isVideoPlayable(video, signedToken);
 
   const [query, setQuery] = useState("");
   const searching = query.trim().length > 0;
@@ -101,56 +98,15 @@ export function LessonPlayerClient({
   return (
     <div className="flex-1 flex flex-col xl:flex-row xl:h-full xl:overflow-hidden bg-background">
       <div className="flex-1 flex flex-col p-4 md:p-6 lg:p-8 xl:overflow-y-auto">
-        <div className="w-full aspect-video bg-black rounded-2xl shadow-2xl overflow-hidden relative border-4 border-card shrink-0">
-          {isPlayable ? (
-            <>
-              <Stream
-                src={signedToken!}
-                customerCode={customerCode}
-                controls
-                responsive={false}
-                height="100%"
-                width="100%"
-                streamRef={streamRef}
-                startTime={startSeconds}
-                onTimeUpdate={handleTimeUpdate}
-                onEnded={handleEnded}
-                onLoadedData={() => setPlayerReady(true)}
-                onCanPlay={() => setPlayerReady(true)}
-                onError={() => setPlayerReady(true)}
-                className="w-full h-full"
-              />
-              {!playerReady && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black text-white pointer-events-none">
-                  <Spinner className="w-14 h-14 text-primary/80" />
-                  <p className="mt-4 font-medium text-sm opacity-70">Loading video…</p>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-black/60 to-transparent text-white text-center px-6">
-              {video.status === "errored" ? (
-                <>
-                  <AlertTriangle className="w-16 h-16 text-destructive/80" />
-                  <p className="mt-4 font-medium text-lg opacity-80">This lesson failed to process</p>
-                  <p className="mt-2 text-xs opacity-40">The educator will need to re-upload it.</p>
-                </>
-              ) : video.status === "ready" ? (
-                <>
-                  <Lock className="w-16 h-16 text-primary/80" />
-                  <p className="mt-4 font-medium text-lg opacity-80">Video playback isn&apos;t available</p>
-                  <p className="mt-2 text-xs opacity-40">Streaming is not configured yet.</p>
-                </>
-              ) : (
-                <>
-                  <Spinner className="w-16 h-16 text-primary/80" />
-                  <p className="mt-4 font-medium text-lg opacity-80">Lesson is still processing</p>
-                  <p className="mt-2 text-xs opacity-40">Check back in a few minutes.</p>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        <LessonVideoFrame
+          video={video}
+          signedToken={signedToken}
+          customerCode={customerCode}
+          startSeconds={startSeconds}
+          streamRef={streamRef}
+          onTimeUpdate={handleTimeUpdate}
+          onEnded={handleEnded}
+        />
 
         <div className="flex items-center justify-between mt-6 shrink-0">
           {previousVideo ? (

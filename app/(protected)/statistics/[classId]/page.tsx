@@ -8,6 +8,7 @@ import { getClassById } from "@/lib/queries/classes";
 import { countUnansweredPosts } from "@/lib/queries/educator";
 import { getClassEngagement } from "@/lib/queries/class-engagement";
 import { watchTotalParts } from "@/lib/utils/format";
+import { backEntry, linkWithBack, parseBackTrail, resolveBack, type BackParam } from "@/lib/navigation/back-trail";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,9 +21,9 @@ export default async function ClassStatisticsPage({
   searchParams,
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{ view?: string | string[]; back?: BackParam }>;
 }) {
-  const [{ classId }, { view }] = await Promise.all([params, searchParams]);
+  const [{ classId }, { view, back: backParam }] = await Promise.all([params, searchParams]);
   const profile = await getCurrentProfile();
   if (!profile) redirect("/auth/login");
   if (profile.role === "educator" && !profile.is_approved) redirect("/pending");
@@ -39,18 +40,20 @@ export default async function ClassStatisticsPage({
   const summary = engagement.summary;
   const watch = watchTotalParts(summary.total_watch_seconds);
   const hasPasses = summary.pass_students > 0;
+  const trail = parseBackTrail(backParam);
+  const back = resolveBack(trail, { href: "/statistics", label: "Back to Statistics" });
 
   return (
     <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto max-w-5xl mx-auto w-full space-y-8">
       <div>
         <div className="mb-6 flex flex-wrap items-center gap-2">
-          <Link href="/statistics">
+          <Link href={back.href}>
             <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground -ml-2">
               <ArrowLeft className="w-4 h-4" />
-              Back to Statistics
+              {back.label}
             </Button>
           </Link>
-          <Link href={`/class/${classId}`} className="ml-auto">
+          <Link href={linkWithBack(backEntry.class(classId), backEntry.stats(classId), trail)} className="ml-auto">
             <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground">
               <BookOpen className="w-4 h-4" />
               Manage class
@@ -122,6 +125,7 @@ export default async function ClassStatisticsPage({
               classId={classId}
               lessons={engagement.lessons}
               rosterSize={summary.total_students}
+              trail={trail}
             />
           </Card>
         }
@@ -134,7 +138,7 @@ export default async function ClassStatisticsPage({
                 their full profile for the deep view.
               </p>
             </div>
-            <StudentProgressList students={engagement.students} classId={classId} />
+            <StudentProgressList students={engagement.students} classId={classId} trail={trail} />
           </Card>
         }
       />

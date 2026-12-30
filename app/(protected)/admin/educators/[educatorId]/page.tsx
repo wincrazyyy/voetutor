@@ -92,7 +92,7 @@ export default async function AdminEducatorHudPage({
             educatorId={educatorId}
           />
         }
-        classes={<EducatorClassBreakdown classes={hud.classes} />}
+        classes={<EducatorClassBreakdown classes={hud.classes} educatorId={educatorId} />}
         personal={
           <EducatorPersonalInfo
             educatorProfile={ep}

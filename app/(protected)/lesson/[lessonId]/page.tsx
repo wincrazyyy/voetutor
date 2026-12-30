@@ -7,7 +7,24 @@ import { getVideoProgress } from "@/lib/queries/video-progress";
 import { createClient } from "@/lib/supabase/server";
 import { generateStreamToken } from "@/lib/cloudflare/token";
 import { intervalToSeconds } from "@/lib/utils/format";
+import { LessonHeader, LessonPreviewHeader, LessonShell } from "@/components/lessons/lesson-header";
 import { LessonPlayerClient } from "@/components/lessons/lesson-player-client";
+import { UnplacedVideoPreview } from "@/components/lessons/unplaced-video-preview";
+import type { Video } from "@/lib/types/database";
+
+/**
+ * A playback token is minted only for a fully encoded video, and only after the caller has verified the
+ * viewer's access. If Cloudflare is not configured the mint fails softly and the player shows a
+ * non-ready state instead of crashing the page.
+ */
+async function mintPlaybackToken(video: Video): Promise<string | null> {
+  if (video.status !== "ready" || !video.cloudflare_uid) return null;
+  try {
+    return await generateStreamToken(video.cloudflare_uid);
+  } catch {
+    return null;
+  }
+}
 
 export default async function LessonPlayerPage({
   params,
@@ -25,6 +42,9 @@ export default async function LessonPlayerPage({
   const video = await getVideoById(lessonId);
   if (!video) notFound();
 
+  const isOwner = video.owner_id === profile.id;
+  const customerCode = process.env.NEXT_PUBLIC_CLOUDFLARE_STREAM_CUSTOMER_CODE ?? "";
+
   /* A library video can be placed in several classes; the viewer needs access
      to at least one of them. A signed token is a real capability grant, so
      access is verified explicitly here rather than relying solely on the RLS
@@ -41,7 +61,20 @@ export default async function LessonPlayerPage({
      the video (in at least one listed class), and the in-page curriculum
      sidebar / totals / up-next shrink to the granted subset automatically. */
   const classIds = await getClassIdsForVideo(lessonId);
-  if (classIds.length === 0) notFound();
+  if (classIds.length === 0) {
+    /* No placement this viewer can see: only the video's owner or an admin may preview it, checked
+       before any token is minted. Everyone else still gets not-found. */
+    if (!isOwner && profile.role !== "admin") notFound();
+    return (
+      <LessonShell header={<LessonPreviewHeader />}>
+        <UnplacedVideoPreview
+          video={video}
+          signedToken={await mintPlaybackToken(video)}
+          customerCode={customerCode}
+        />
+      </LessonShell>
+    );
+  }
 
   const supabase = await createClient();
   const [{ data: enrollRows }, { data: ownedRows }] = await Promise.all([
@@ -56,7 +89,6 @@ export default async function LessonPlayerPage({
     ...((enrollRows ?? []) as Array<{ class_id: string }>).map((r) => r.class_id),
     ...((ownedRows ?? []) as Array<{ id: string }>).map((r) => r.id),
   ]);
-  const isOwner = video.owner_id === profile.id;
   const canAccess = (id: string) =>
     accessibleIds.has(id) || profile.role === "admin" || isOwner;
   /* Honour ?from=<classId> when the viewer can actually access that class and
@@ -73,26 +105,17 @@ export default async function LessonPlayerPage({
     getCurriculumForClass(classId, profile.id),
     getQAThreadsForVideo(lessonId, classId, profile.id),
     getVideoProgress(profile.id, lessonId),
-    supabase.from("classes").select("educator_id").eq("id", classId).maybeSingle(),
+    supabase.from("classes").select("educator_id, code").eq("id", classId).maybeSingle(),
   ]);
-  const classEducatorId = (clsRow.data as { educator_id: string | null } | null)?.educator_id ?? null;
+  const cls = clsRow.data as { educator_id: string | null; code: string } | null;
+  const classEducatorId = cls?.educator_id ?? null;
   /* Only the class's educator (or an admin) can open the viewers page — the same guard it enforces. */
   const viewersHref =
     profile.role === "admin" || (classEducatorId !== null && classEducatorId === profile.id)
       ? `/statistics/${classId}/lessons/${lessonId}`
       : null;
 
-  /* A playback token is minted only for a fully encoded video. If Cloudflare
-     is not configured the token mint fails softly and the player shows a
-     non-ready state instead of crashing the page. */
-  let signedToken: string | null = null;
-  if (video.status === "ready" && video.cloudflare_uid) {
-    try {
-      signedToken = await generateStreamToken(video.cloudflare_uid);
-    } catch {
-      signedToken = null;
-    }
-  }
+  const signedToken = await mintPlaybackToken(video);
 
   const activeTopic = curriculum.find(
     (topic) =>
@@ -100,22 +123,38 @@ export default async function LessonPlayerPage({
       topic.subtopics.some((sub) => sub.videos.some((v) => v.id === lessonId)),
   );
 
+  /* A topic-level placement has no subtopic to name. */
+  const activeSubtopic = activeTopic?.videos.some((v) => v.id === lessonId)
+    ? null
+    : activeTopic?.subtopics.find((sub) => sub.videos.some((v) => v.id === lessonId));
+
   return (
-    <LessonPlayerClient
-      lessonId={lessonId}
-      video={video}
-      curriculum={curriculum}
-      activeTopic={activeTopic ?? null}
-      classId={classId}
-      qaThreads={qaThreads}
-      signedToken={signedToken}
-      customerCode={process.env.NEXT_PUBLIC_CLOUDFLARE_STREAM_CUSTOMER_CODE ?? ""}
-      startSeconds={intervalToSeconds(progress?.last_position ?? null)}
-      initialWatchSeconds={intervalToSeconds(progress?.total_watch_time ?? null)}
-      initialCompleted={progress?.is_completed ?? false}
-      userId={profile.id}
-      classEducatorId={classEducatorId}
-      viewersHref={viewersHref}
-    />
+    <LessonShell
+      header={
+        <LessonHeader
+          classId={classId}
+          classCode={cls?.code ?? null}
+          topicTitle={activeTopic?.title ?? null}
+          subtopicTitle={activeSubtopic?.title ?? null}
+        />
+      }
+    >
+      <LessonPlayerClient
+        lessonId={lessonId}
+        video={video}
+        curriculum={curriculum}
+        activeTopic={activeTopic ?? null}
+        classId={classId}
+        qaThreads={qaThreads}
+        signedToken={signedToken}
+        customerCode={customerCode}
+        startSeconds={intervalToSeconds(progress?.last_position ?? null)}
+        initialWatchSeconds={intervalToSeconds(progress?.total_watch_time ?? null)}
+        initialCompleted={progress?.is_completed ?? false}
+        userId={profile.id}
+        classEducatorId={classEducatorId}
+        viewersHref={viewersHref}
+      />
+    </LessonShell>
   );
 }
