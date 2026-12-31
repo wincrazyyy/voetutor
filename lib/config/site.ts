@@ -6,9 +6,13 @@
  * Origin precedence: an explicit NEXT_PUBLIC_APP_URL wins; then Vercel's stable PRODUCTION domain
  * (never a per-deploy preview host); then the current deploy URL; then localhost. Using the
  * production domain — not VERCEL_URL — keeps shared links pointing at the live site.
+ *
+ * NEXT_PUBLIC_APP_URL is reduced to its origin, so a trailing slash or a path typed into the setting
+ * can never produce "//sitemap.xml"-style addresses. A value that is not an absolute URL throws here,
+ * which fails the build instead of shipping wrong canonical links.
  */
 function resolveSiteUrl(): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.NEXT_PUBLIC_APP_URL) return new URL(process.env.NEXT_PUBLIC_APP_URL).origin;
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
